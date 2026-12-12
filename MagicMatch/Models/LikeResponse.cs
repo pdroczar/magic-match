@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace MagicMatch.Models;
@@ -5,6 +6,31 @@ namespace MagicMatch.Models;
 public class LikeResponse
 {
     public int Status { get; set; }
+
+    /// <summary>
+    /// <c>false</c> when there is no match; current clients get <c>true</c>,
+    /// older ones got the match object. Use <see cref="IsMatch"/>.
+    /// </summary>
+    [JsonPropertyName("match")]
+    public JsonElement MatchValue { get; set; }
+
+    [JsonPropertyName("likes_remaining")]
+    public int? LikesRemaining { get; set; }
+
+    /// <summary>Unix ms when the like quota resets (sent when out of likes).</summary>
+    [JsonPropertyName("rate_limited_until")]
+    public long? RateLimitedUntil { get; set; }
+
+    [JsonIgnore]
+    public bool IsMatch => MatchValue.ValueKind switch
+    {
+        JsonValueKind.True => true,
+        JsonValueKind.Object => true,
+        _ => false
+    };
+
+    [JsonIgnore]
+    public bool IsOutOfLikes => LikesRemaining is <= 0 || RateLimitedUntil is > 0;
 }
 
 public class Match

@@ -4,11 +4,22 @@ on:
   schedule:
     - cron: "*/5 * * * *"
   workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Dry run: read recs and matches, but send no like, pass or message"
+        type: boolean
+        default: false
+
+# A run takes several minutes; never let two runs swipe at the same time.
+concurrency:
+  group: magic-match-run
+  cancel-in-progress: false
 
 jobs:
   run:
     runs-on: ubuntu-latest
     environment: production
+    timeout-minutes: 45
 
     steps:
       - name: Checkout
@@ -20,25 +31,34 @@ jobs:
           dotnet-version: '10.0.x'
 
       - name: Restore
-        run: dotnet restore
+        run: dotnet restore MagicMatch/MagicMatch.csproj
 
       - name: Build
-        run: dotnet build --configuration Release --no-restore
+        run: dotnet build MagicMatch/MagicMatch.csproj --configuration Release --no-restore
 
       - name: Run
         run: dotnet run --project ./MagicMatch/MagicMatch.csproj --configuration Release --no-build
         env:
           ENVIRONMENT: ${{ vars.ENVIRONMENT }}
+          TINDER_DRY_RUN: ${{ inputs.dry_run || vars.TINDER_DRY_RUN }}
           TINDER_AUTH_TOKEN: ${{ secrets.TINDER_AUTH_TOKEN }}
           TINDER_PERSISTENT_DEVICE_ID: ${{ secrets.TINDER_PERSISTENT_DEVICE_ID }}
+          TINDER_APP_VERSION: ${{ vars.TINDER_APP_VERSION }}
+          TINDER_USER_AGENT: ${{ vars.TINDER_USER_AGENT }}
+          TINDER_LOCALE: ${{ vars.TINDER_LOCALE }}
           TINDER_MESSAGE: ${{ vars.TINDER_MESSAGE }}
+          TINDER_MESSAGE_SEPARATOR: ${{ vars.TINDER_MESSAGE_SEPARATOR }}
+          TINDER_MATCHES_PAGE_SIZE: ${{ vars.TINDER_MATCHES_PAGE_SIZE }}
           TINDER_MIN_AGE: ${{ vars.TINDER_MIN_AGE }}
           TINDER_MAX_AGE: ${{ vars.TINDER_MAX_AGE }}
           TINDER_MAX_DISTANCE_KM: ${{ vars.TINDER_MAX_DISTANCE_KM }}
           TINDER_MIN_PHOTOS: ${{ vars.TINDER_MIN_PHOTOS }}
-          TINDER_RECS_REQUESTS_PER_EXECUTION: ${{ vars.TINDER_RECS_REQUESTS_PER_EXECUTION }}
-          TINDER_MAX_ERRORS: ${{ vars.TINDER_MAX_ERRORS }}
+          TINDER_MIN_NAME_LENGTH: ${{ vars.TINDER_MIN_NAME_LENGTH }}
+          TINDER_REQUIRE_BIO: ${{ vars.TINDER_REQUIRE_BIO }}
           TINDER_BIO_EXCLUDE_KEYWORDS: ${{ vars.TINDER_BIO_EXCLUDE_KEYWORDS }}
+          TINDER_RECS_REQUESTS_PER_EXECUTION: ${{ vars.TINDER_RECS_REQUESTS_PER_EXECUTION }}
+          TINDER_MAX_LIKES_PER_EXECUTION: ${{ vars.TINDER_MAX_LIKES_PER_EXECUTION }}
+          TINDER_MAX_ERRORS: ${{ vars.TINDER_MAX_ERRORS }}
           TINDER_DELAY_RECS_MIN_MS: ${{ vars.TINDER_DELAY_RECS_MIN_MS }}
           TINDER_DELAY_RECS_MAX_MS: ${{ vars.TINDER_DELAY_RECS_MAX_MS }}
           TINDER_DELAY_MESSAGES_MIN_MS: ${{ vars.TINDER_DELAY_MESSAGES_MIN_MS }}
