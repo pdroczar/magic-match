@@ -28,6 +28,10 @@ public sealed class BotOptions
     public bool RequireBio { get; init; }
     public string[] BioExcludeKeywords { get; init; } = [];
 
+    /// <summary>Like back people from "Likes You" (Gold) before swiping.</summary>
+    public bool LikeBack { get; init; } = true;
+    public int MaxLikeBacksPerExecution { get; init; } = 50;
+
     public int RecsRequestsPerExecution { get; init; } = 3;
     public int MaxLikesPerExecution { get; init; } = int.MaxValue;
     public int MaxErrors { get; init; } = 3;
@@ -50,6 +54,9 @@ public sealed class BotOptions
 
         bool Bool(string key) =>
             env(key)?.Trim().ToLowerInvariant() is "1" or "true" or "yes";
+
+        bool BoolDefaultTrue(string key) =>
+            env(key)?.Trim().ToLowerInvariant() is not ("0" or "false" or "no");
 
         string? Str(string key) =>
             string.IsNullOrWhiteSpace(env(key)) ? null : env(key)!.Trim();
@@ -84,6 +91,9 @@ public sealed class BotOptions
                 .Select(k => k.ToLowerInvariant())
                 .Distinct()
                 .ToArray(),
+
+            LikeBack = BoolDefaultTrue("TINDER_LIKE_BACK"),
+            MaxLikeBacksPerExecution = Math.Max(0, Int("TINDER_MAX_LIKE_BACKS_PER_EXECUTION", defaults.MaxLikeBacksPerExecution)),
 
             RecsRequestsPerExecution = Math.Max(1, Int("TINDER_RECS_REQUESTS_PER_EXECUTION", defaults.RecsRequestsPerExecution)),
             MaxLikesPerExecution = Int("TINDER_MAX_LIKES_PER_EXECUTION", 0) is > 0 and var maxLikes ? maxLikes : int.MaxValue,

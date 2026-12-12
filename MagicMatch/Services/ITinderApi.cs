@@ -38,6 +38,17 @@ public interface ITinderApi
         [Query, AliasAs("locale")] string locale,
         CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// "Likes You" (Gold): people who already liked you. Read as raw JSON because the
+    /// shape is not publicly documented; parsed defensively in <see cref="TinderApiService"/>.
+    /// </summary>
+    [Get("/v2/fast-match")]
+    Task<string> GetLikesYouRawAsync(
+        [Query, AliasAs("locale")] string locale,
+        [Query, AliasAs("count")] int count,
+        [Query, AliasAs("page_token")] string? pageToken,
+        CancellationToken cancellationToken = default);
+
     /// <summary><c>message=0</c> lists new matches with no messages; <c>message=1</c> lists conversations.</summary>
     [Get("/v2/matches")]
     Task<MatchesResponse> GetMatchesAsync(

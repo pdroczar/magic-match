@@ -12,6 +12,7 @@ public class TinderApiService
     private readonly ITinderApi _api;
     private readonly string _locale;
     private readonly ILogger _logger;
+    private readonly JsonSerializerOptions _jsonOptions = new() { PropertyNameCaseInsensitive = true };
     private bool _useLegacyPass;
 
     public TinderApiService(BotOptions options, ILogger logger, HttpMessageHandler? innerHandler = null)
@@ -21,10 +22,7 @@ public class TinderApiService
 
         var refitSettings = new RefitSettings
         {
-            ContentSerializer = new SystemTextJsonContentSerializer(new JsonSerializerOptions
-            {
-                PropertyNameCaseInsensitive = true
-            })
+            ContentSerializer = new SystemTextJsonContentSerializer(_jsonOptions)
         };
 
         var handler = new TinderHeadersHandler(options)
@@ -71,6 +69,12 @@ public class TinderApiService
         }
 
         return await Call(() => _api.PassLegacyAsync(userId, sNumber, _locale, ct));
+    }
+
+    public async Task<LikesYouPage> GetLikesYouAsync(int count, string? pageToken, CancellationToken ct = default)
+    {
+        var json = await Call(() => _api.GetLikesYouRawAsync(_locale, count, pageToken, ct));
+        return LikesYouPage.Parse(json, _jsonOptions);
     }
 
     public Task<MatchesResponse> GetNewMatchesAsync(int count, CancellationToken ct = default) =>
