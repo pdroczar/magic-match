@@ -18,7 +18,9 @@ The Tinder bot, each run:
 3. Greets new matches that have no messages yet (`GET /v2/matches?message=0`, `POST /user/matches/{id}`).
 
 It runs on GitHub Actions (`ENVIRONMENT=production`, one pass per run) or locally in a loop.
-GitHub's own cron is not used (it fires late or skips runs): a scheduled task on Pedro's Mac dispatches the workflow every 20 minutes, 08:00–23:40 Miami time, while the variable `TINDER_SCHEDULE_ENABLED` is `true`.
+Two triggers, both only while the variable `TINDER_SCHEDULE_ENABLED` is `true`:
+- main: a scheduled task on Pedro's Mac dispatches the workflow every 20 minutes, 08:00–23:40 Miami time;
+- fallback: GitHub cron at :10/:30/:50 (08:10–23:50 Miami), which skips itself if any run started in the last 15 minutes, so the volume never doubles.
 
 > Automated swiping is against Tinder's Terms of Use and can get the account banned. Keep the delays human-like, cap likes per run, and stop if Tinder shows a challenge.
 
