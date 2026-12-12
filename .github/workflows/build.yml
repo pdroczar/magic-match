@@ -1,4 +1,4 @@
-name: Run Magic Match
+name: Run Magic Match (Tinder)
 
 on:
   # Every 30 minutes from 08:07 to 23:37 Miami time (EST, UTC-5): 32 runs a day.
@@ -35,13 +35,13 @@ jobs:
           dotnet-version: '10.0.x'
 
       - name: Restore
-        run: dotnet restore MagicMatch/MagicMatch.csproj
+        run: dotnet restore MagicMatch.Tinder/MagicMatch.Tinder.csproj
 
       - name: Build
-        run: dotnet build MagicMatch/MagicMatch.csproj --configuration Release --no-restore
+        run: dotnet build MagicMatch.Tinder/MagicMatch.Tinder.csproj --configuration Release --no-restore
 
       - name: Run
-        run: dotnet run --project ./MagicMatch/MagicMatch.csproj --configuration Release --no-build
+        run: dotnet run --project ./MagicMatch.Tinder/MagicMatch.Tinder.csproj --configuration Release --no-build
         env:
           ENVIRONMENT: ${{ vars.ENVIRONMENT }}
           TINDER_DRY_RUN: ${{ inputs.dry_run || vars.TINDER_DRY_RUN }}

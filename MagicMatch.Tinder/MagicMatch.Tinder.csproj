@@ -16,4 +16,8 @@
     <PackageReference Include="Refit" Version="9.0.2" />
   </ItemGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\MagicMatch.Core\MagicMatch.Core.csproj" />
+  </ItemGroup>
+
 </Project>
