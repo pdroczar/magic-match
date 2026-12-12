@@ -1,11 +1,11 @@
 name: Run Magic Match
 
 on:
-  # 12 runs a day, hourly from 10:37 to 21:37 Miami time (EST, UTC-5).
+  # Every 30 minutes from 08:07 to 23:37 Miami time (EST, UTC-5): 32 runs a day.
   # Scheduled runs only happen while the TINDER_SCHEDULE_ENABLED variable is "true".
   schedule:
-    - cron: "37 15-23 * * *"
-    - cron: "37 0-2 * * *"
+    - cron: "7,37 13-23 * * *"
+    - cron: "7,37 0-4 * * *"
   workflow_dispatch:
     inputs:
       dry_run:
@@ -60,6 +60,8 @@ jobs:
           TINDER_MIN_NAME_LENGTH: ${{ vars.TINDER_MIN_NAME_LENGTH }}
           TINDER_REQUIRE_BIO: ${{ vars.TINDER_REQUIRE_BIO }}
           TINDER_BIO_EXCLUDE_KEYWORDS: ${{ vars.TINDER_BIO_EXCLUDE_KEYWORDS }}
+          TINDER_LIKE_BACK: ${{ vars.TINDER_LIKE_BACK }}
+          TINDER_MAX_LIKE_BACKS_PER_EXECUTION: ${{ vars.TINDER_MAX_LIKE_BACKS_PER_EXECUTION }}
           TINDER_RECS_REQUESTS_PER_EXECUTION: ${{ vars.TINDER_RECS_REQUESTS_PER_EXECUTION }}
           TINDER_MAX_LIKES_PER_EXECUTION: ${{ vars.TINDER_MAX_LIKES_PER_EXECUTION }}
           TINDER_MAX_ERRORS: ${{ vars.TINDER_MAX_ERRORS }}

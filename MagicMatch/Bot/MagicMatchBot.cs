@@ -18,6 +18,7 @@ public sealed class MagicMatchBot(
     /// <summary>One pass: swipe on recommendations, then greet new matches.</summary>
     public async Task RunOnceAsync(CancellationToken ct = default)
     {
+        await ProcessLikesYouAsync(ct);
         await ProcessRecsAsync(ct);
         await ProcessMatchesAsync(ct);
     }
@@ -97,6 +98,108 @@ public sealed class MagicMatchBot(
         if (summary.LikesRemaining is { } remaining)
             logger.LogInformation("[RECS] Likes remaining today: {Remaining}", remaining);
 
+        return summary;
+    }
+
+    /// <summary>
+    /// Likes back people who already liked you ("Likes You", Gold). Every like here is a match.
+    /// Profiles that fail the filter are left alone (never passed). If the list is unavailable
+    /// (no Gold, endpoint changed), logs it and carries on with normal swiping; only 401 stops the run.
+    /// </summary>
+    public async Task<RecsSummary> ProcessLikesYouAsync(CancellationToken ct = default)
+    {
+        var summary = new RecsSummary();
+        if (!options.LikeBack || options.MaxLikeBacksPerExecution == 0)
+            return summary;
+
+        logger.LogInformation("[LIKES YOU] Checking who already liked you{DryRun}...", options.DryRun ? " (DRY RUN)" : "");
+        logger.LogInformation(Separator);
+
+        var seen = new HashSet<string>();
+        string? pageToken = null;
+
+        for (var page = 1; page <= 3; page++)
+        {
+            LikesYouPage likesYou;
+            try
+            {
+                likesYou = await api.GetLikesYouAsync(100, pageToken, ct);
+            }
+            catch (TinderApiException ex) when (!ex.IsUnauthorized)
+            {
+                logger.LogWarning("[LIKES YOU] List unavailable, skipping: {Error}", ex.Message);
+                return summary;
+            }
+            catch (System.Text.Json.JsonException ex)
+            {
+                logger.LogWarning("[LIKES YOU] Unexpected response format, skipping: {Error}", ex.Message);
+                return summary;
+            }
+
+            var batch = likesYou.Results
+                .Where(r => !string.IsNullOrEmpty(r.User?.Id) && seen.Add(r.User!.Id!))
+                .ToList();
+
+            if (page == 1 && likesYou.Results.Count == 0)
+            {
+                logger.LogInformation("[LIKES YOU] Nobody new in the list (response keys: {Keys}).",
+                    likesYou.DataKeys.Count == 0 ? "none" : string.Join(", ", likesYou.DataKeys));
+                return summary;
+            }
+
+            logger.LogInformation("[LIKES YOU] Page {Page}: {Count} people.", page, batch.Count);
+            await WaitAsync(options.RecsDelayMs, ct);
+
+            foreach (var rec in batch)
+            {
+                var decision = _filter.Evaluate(rec);
+                summary.Seen++;
+
+                logger.LogInformation("{Name}, {Age} | {Distance:F1} km | {Photos} photos",
+                    rec.User!.Name, decision.Age?.ToString() ?? "?", decision.DistanceKm, decision.PhotoCount);
+
+                if (!decision.Like)
+                {
+                    logger.LogInformation("- Skip ({Reason})", decision.Reason);
+                    continue;
+                }
+
+                if (summary.Likes >= options.MaxLikeBacksPerExecution)
+                {
+                    logger.LogInformation("[LIKES YOU] Like-back cap for this run reached ({Max}).", options.MaxLikeBacksPerExecution);
+                    return LogLikesYouSummary(summary);
+                }
+
+                logger.LogInformation("V Like back");
+                try
+                {
+                    if (await LikeAsync(rec, summary, ct))
+                        return LogLikesYouSummary(summary);
+                }
+                catch (TinderApiException ex) when (!ex.IsFatal)
+                {
+                    summary.Failed++;
+                    logger.LogWarning("Like back failed: {Error}", ex.Message);
+                }
+
+                logger.LogInformation(Separator);
+                await WaitAsync(options.RecsDelayMs, ct);
+            }
+
+            if (string.IsNullOrEmpty(likesYou.NextPageToken))
+                break;
+            pageToken = likesYou.NextPageToken;
+        }
+
+        return LogLikesYouSummary(summary);
+    }
+
+    private RecsSummary LogLikesYouSummary(RecsSummary summary)
+    {
+        logger.LogInformation("[LIKES YOU] === Summary ===");
+        logger.LogInformation("[LIKES YOU] People: {Total} | Liked back: {Likes} | New matches: {Matches} | Failed: {Failed}{DryRun}",
+            summary.Seen, summary.Likes, summary.NewMatches, summary.Failed, options.DryRun ? " (dry run: nothing sent)" : "");
+        logger.LogInformation(Separator);
         return summary;
     }
 

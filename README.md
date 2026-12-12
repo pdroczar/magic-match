@@ -2,10 +2,11 @@
 
 A small .NET 10 bot for your own Tinder account. Each run it:
 
-1. Fetches recommendations (`GET /v2/recs/core`) and likes or passes each profile against your filters.
-2. Greets new matches that have no messages yet (`GET /v2/matches?message=0`, `POST /user/matches/{id}`).
+1. Likes back people who already liked you ("Likes You", needs Gold): every like there is a match.
+2. Fetches recommendations (`GET /v2/recs/core`) and likes or passes each profile against your filters.
+3. Greets new matches that have no messages yet (`GET /v2/matches?message=0`, `POST /user/matches/{id}`).
 
-It runs on GitHub Actions 12 times a day (hourly, 10:37–21:37 Miami time) (`ENVIRONMENT=production`, one pass per run) or locally in a loop.
+It runs on GitHub Actions every 30 minutes from 08:07 to 23:37 Miami time (32 runs a day) (`ENVIRONMENT=production`, one pass per run) or locally in a loop.
 Scheduled runs are off unless the variable `TINDER_SCHEDULE_ENABLED` is `true`; manual runs always work.
 
 > Automated swiping is against Tinder's Terms of Use and can get the account banned. Keep the delays human-like, cap likes per run, and stop if Tinder shows a challenge.
@@ -16,6 +17,7 @@ Based on the current web client, as documented in [bahriy-dev/tinder-api-docs](h
 
 | Action | Request |
 | --- | --- |
+| Likes You (Gold) | `GET /v2/fast-match?count=100&page_token=…` (shape not publicly documented; skipped if unavailable) |
 | Recommendations | `GET /v2/recs/core?locale=pt` |
 | Like | `POST /like/{id}` with `{"s_number", "liked_content_id", "liked_content_type": "photo"}` → `match`, `likes_remaining` |
 | Pass | `GET /pass/{id}?s_number=…` (falls back to the older `POST` on 404/405) |
@@ -59,6 +61,8 @@ Secrets: `TINDER_AUTH_TOKEN`, `TINDER_PERSISTENT_DEVICE_ID`. Everything else is 
 | `TINDER_MIN_NAME_LENGTH` | `2` | Min name length |
 | `TINDER_REQUIRE_BIO` | `false` | Pass on empty bios |
 | `TINDER_BIO_EXCLUDE_KEYWORDS` | – | `;`-separated, case-insensitive |
+| `TINDER_LIKE_BACK` | `true` | Like back "Likes You" before swiping (same filters; never passes them) |
+| `TINDER_MAX_LIKE_BACKS_PER_EXECUTION` | `50` | Like-back cap per run (separate from the swipe cap) |
 | `TINDER_RECS_REQUESTS_PER_EXECUTION` | `3` | Recs batches per run |
 | `TINDER_MAX_LIKES_PER_EXECUTION` | unlimited | Like cap per run |
 | `TINDER_MESSAGE` | `😊` | First message; `{{NAME}}` is replaced by the match's name |

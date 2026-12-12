@@ -217,7 +217,7 @@ public class ApiAndBotTests
         await bot.RunOnceAsync();
 
         Assert.All(fake.Requests, r => Assert.Equal(HttpMethod.Get, r.Method));
-        Assert.Equal(2, fake.Requests.Count);
+        Assert.Equal(3, fake.Requests.Count); // likes you (404 here), recs, matches
     }
 
     [Fact]
@@ -239,5 +239,100 @@ public class ApiAndBotTests
         Assert.Equal(2, sent);
         Assert.Equal(["""{"message":"Oi Bia"}""", """{"message":"Tudo bem?"}"""], fake.Bodies.Skip(1));
         Assert.Contains("message=0", fake.Requests[0].RequestUri!.Query);
+    }
+
+    private static string LikesYouJson(int count, string? next = null)
+    {
+        var recs = RecsJson(count, startId: 100);
+        var results = recs[(recs.IndexOf("\"results\":") + 10)..^2];
+        var token = next is null ? "" : ",\"next_page_token\":\"" + next + "\"";
+        return "{\"meta\":{\"status\":200},\"data\":{\"results\":" + results + token + "}}";
+    }
+
+    [Fact]
+    public async Task Likes_back_people_who_liked_you_before_swiping()
+    {
+        var fake = new FakeTinder()
+            .Ok("GET /v2/fast-match", LikesYouJson(3))
+            .Ok("POST /like/*", """{"status":200,"match":true,"likes_remaining":999}""", times: 3);
+        var (bot, _) = Bot(fake);
+
+        var summary = await bot.ProcessLikesYouAsync();
+
+        Assert.Equal(3, summary.Likes);
+        Assert.Equal(3, summary.NewMatches);
+        Assert.Contains("count=100", fake.Requests[0].RequestUri!.Query);
+        Assert.DoesNotContain(fake.Requests, r => r.RequestUri!.AbsolutePath.StartsWith("/pass/"));
+    }
+
+    [Fact]
+    public async Task Like_back_follows_next_page_token()
+    {
+        var fake = new FakeTinder()
+            .Ok("GET /v2/fast-match", LikesYouJson(2, next: "abc"))
+            .Ok("GET /v2/fast-match", LikesYouJson(0))
+            .Ok("POST /like/*", """{"status":200,"match":true}""");
+        var (bot, _) = Bot(fake);
+
+        await bot.ProcessLikesYouAsync();
+
+        Assert.Equal(2, fake.Count("GET /v2/fast-match"));
+        Assert.Contains("page_token=abc", fake.Requests.Last(r => r.RequestUri!.AbsolutePath == "/v2/fast-match").RequestUri!.Query);
+    }
+
+    [Fact]
+    public async Task Like_back_skips_profiles_failing_the_filter_and_respects_its_own_cap()
+    {
+        var fake = new FakeTinder()
+            .Ok("GET /v2/fast-match", LikesYouJson(5))
+            .Ok("POST /like/*", """{"status":200,"match":true}""");
+        var (bot, _) = Bot(fake, e =>
+        {
+            e["TINDER_MAX_LIKE_BACKS_PER_EXECUTION"] = "2";
+            e["TINDER_MAX_LIKES_PER_EXECUTION"] = "1"; // swipe cap does not limit like-backs
+        });
+
+        var summary = await bot.ProcessLikesYouAsync();
+
+        Assert.Equal(2, summary.Likes);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Forbidden)]
+    [InlineData(HttpStatusCode.NotFound)]
+    public async Task Unavailable_likes_you_list_does_not_stop_swiping(HttpStatusCode status)
+    {
+        var fake = new FakeTinder()
+            .On("GET /v2/fast-match", status)
+            .Ok("GET /v2/recs/core", RecsJson(1))
+            .Ok("POST /like/*", """{"status":200,"match":false}""")
+            .Ok("GET /v2/matches", """{"meta":{"status":200},"data":{"matches":[]}}""");
+        var (bot, _) = Bot(fake);
+
+        await bot.RunOnceAsync();
+
+        Assert.Equal(1, fake.Count("GET /v2/recs/core"));
+        Assert.Equal(1, fake.Count("GET /v2/matches"));
+    }
+
+    [Fact]
+    public async Task Unauthorized_likes_you_list_stops_the_run()
+    {
+        var fake = new FakeTinder().On("GET /v2/fast-match", HttpStatusCode.Unauthorized);
+        var (bot, _) = Bot(fake);
+
+        await Assert.ThrowsAsync<TinderApiException>(() => bot.RunOnceAsync());
+        Assert.Equal(0, fake.Count("GET /v2/recs/core"));
+    }
+
+    [Fact]
+    public async Task Like_back_can_be_turned_off()
+    {
+        var fake = new FakeTinder();
+        var (bot, _) = Bot(fake, e => e["TINDER_LIKE_BACK"] = "false");
+
+        await bot.ProcessLikesYouAsync();
+
+        Assert.Empty(fake.Requests);
     }
 }
