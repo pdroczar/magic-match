@@ -1,5 +1,6 @@
 using MagicMatch.Bot;
 using MagicMatch.Configuration;
+using MagicMatch.Core;
 
 namespace MagicMatch.Tests;
 

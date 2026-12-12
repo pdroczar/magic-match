@@ -1,4 +1,5 @@
 using MagicMatch.Configuration;
+using MagicMatch.Core;
 using MagicMatch.Models;
 using MagicMatch.Services;
 using Microsoft.Extensions.Logging;

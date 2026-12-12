@@ -1,0 +1,64 @@
+name: Run Magic Match (Bumble)
+
+on:
+  # Hourly from 08:22 to 23:22 Miami time (EST, UTC-5), offset from the Tinder runs.
+  # Scheduled runs only happen while the BUMBLE_SCHEDULE_ENABLED variable is "true".
+  schedule:
+    - cron: "22 13-23 * * *"
+    - cron: "22 0-4 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Dry run: open Bumble and evaluate the loaded profiles, but never vote"
+        type: boolean
+        default: true
+
+concurrency:
+  group: magic-match-bumble
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 30
+    if: github.event_name != 'schedule' || vars.BUMBLE_SCHEDULE_ENABLED == 'true'
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Build
+        run: dotnet build MagicMatch.Bumble/MagicMatch.Bumble.csproj --configuration Release
+
+      - name: Install browser
+        run: pwsh MagicMatch.Bumble/bin/Release/net10.0/playwright.ps1 install --with-deps chromium
+
+      - name: Run
+        run: dotnet run --project ./MagicMatch.Bumble/MagicMatch.Bumble.csproj --configuration Release --no-build
+        env:
+          ENVIRONMENT: ${{ vars.ENVIRONMENT }}
+          BUMBLE_DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || vars.BUMBLE_DRY_RUN }}
+          BUMBLE_SESSION: ${{ secrets.BUMBLE_SESSION }}
+          BUMBLE_MAX_LIKES_PER_EXECUTION: ${{ vars.BUMBLE_MAX_LIKES_PER_EXECUTION }}
+          BUMBLE_MAX_PROFILES_PER_EXECUTION: ${{ vars.BUMBLE_MAX_PROFILES_PER_EXECUTION }}
+          BUMBLE_DELAY_VOTES_MIN_MS: ${{ vars.BUMBLE_DELAY_VOTES_MIN_MS }}
+          BUMBLE_DELAY_VOTES_MAX_MS: ${{ vars.BUMBLE_DELAY_VOTES_MAX_MS }}
+          # Filters: BUMBLE_* if set, otherwise the TINDER_* values.
+          BUMBLE_MIN_AGE: ${{ vars.BUMBLE_MIN_AGE }}
+          BUMBLE_MAX_AGE: ${{ vars.BUMBLE_MAX_AGE }}
+          BUMBLE_MAX_DISTANCE_KM: ${{ vars.BUMBLE_MAX_DISTANCE_KM }}
+          BUMBLE_MIN_PHOTOS: ${{ vars.BUMBLE_MIN_PHOTOS }}
+          BUMBLE_MIN_NAME_LENGTH: ${{ vars.BUMBLE_MIN_NAME_LENGTH }}
+          BUMBLE_REQUIRE_BIO: ${{ vars.BUMBLE_REQUIRE_BIO }}
+          BUMBLE_BIO_EXCLUDE_KEYWORDS: ${{ vars.BUMBLE_BIO_EXCLUDE_KEYWORDS }}
+          TINDER_MIN_AGE: ${{ vars.TINDER_MIN_AGE }}
+          TINDER_MAX_AGE: ${{ vars.TINDER_MAX_AGE }}
+          TINDER_MAX_DISTANCE_KM: ${{ vars.TINDER_MAX_DISTANCE_KM }}
+          TINDER_MIN_PHOTOS: ${{ vars.TINDER_MIN_PHOTOS }}
+          TINDER_MIN_NAME_LENGTH: ${{ vars.TINDER_MIN_NAME_LENGTH }}
+          TINDER_REQUIRE_BIO: ${{ vars.TINDER_REQUIRE_BIO }}
+          TINDER_BIO_EXCLUDE_KEYWORDS: ${{ vars.TINDER_BIO_EXCLUDE_KEYWORDS }}

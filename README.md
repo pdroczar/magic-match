@@ -1,6 +1,17 @@
 # magic-match
 
-A small .NET 10 bot for your own Tinder account. Each run it:
+Dating bots for your own accounts, one per app, sharing the same filters:
+
+| Bot | Project | Workflow | How it talks to the app |
+| --- | --- | --- | --- |
+| Tinder | `MagicMatch.Tinder` | `build.yml` | Web API with your token |
+| Bumble | `MagicMatch.Bumble` | `bumble.yml` | Drives bumble.com in a browser with your session |
+
+Hinge has no web app, so there is no Hinge bot.
+
+## Tinder
+
+The Tinder bot, each run:
 
 1. Likes back people who already liked you ("Likes You", needs Gold): every like there is a match.
 2. Fetches recommendations (`GET /v2/recs/core`) and likes or passes each profile against your filters.
@@ -74,11 +85,35 @@ Secrets: `TINDER_AUTH_TOKEN`, `TINDER_PERSISTENT_DEVICE_ID`. Everything else is 
 | `TINDER_DELAY_MATCHES_MIN_MS` / `_MAX_MS` | `8000` / `12000` | Delay between matches |
 | `TINDER_DELAY_BETWEEN_EXECUTIONS_MIN_MINUTES` / `_MAX_MINUTES` | `30` / `120` | Pause between loops (dev mode) |
 
+## Bumble
+
+The Bumble bot opens **bumble.com/app** in a headless Chromium with your `session` cookie and works the deck like a person would: it reads the profiles the page itself loaded, applies the filters, and presses like (→) or pass (←). Every vote is confirmed from the request the page itself sent; if the page voted on a different card, or no vote went out (out of votes, paywall, UI change), the run stops.
+
+It never builds or signs Bumble requests itself, and never tries to solve a challenge: a sign-in page or a verification screen stops the run.
+
+In Bumble, women message first in matches with women, so this bot only votes.
+
+**Session:** sign in at bumble.com, DevTools → **Application → Cookies → https://bumble.com**, copy the `session` cookie → secret `BUMBLE_SESSION` (environment `production`).
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `BUMBLE_SCHEDULE_ENABLED` | – | `true` lets the hourly schedule run it (08:22–23:22 Miami) |
+| `BUMBLE_DRY_RUN` | `false` | Evaluate loaded profiles without voting (manual runs default to dry run) |
+| `BUMBLE_MAX_LIKES_PER_EXECUTION` | `20` | Like cap per run |
+| `BUMBLE_MAX_PROFILES_PER_EXECUTION` | `40` | Cards per run |
+| `BUMBLE_DELAY_VOTES_MIN_MS` / `_MAX_MS` | `8000` / `20000` | Delay between votes |
+| `BUMBLE_MIN_AGE`, `BUMBLE_MAX_AGE`, `BUMBLE_MAX_DISTANCE_KM`, `BUMBLE_MIN_PHOTOS`, `BUMBLE_MIN_NAME_LENGTH`, `BUMBLE_REQUIRE_BIO`, `BUMBLE_BIO_EXCLUDE_KEYWORDS` | the `TINDER_*` value | Filters |
+
 ## Running
 
 ```bash
 export TINDER_AUTH_TOKEN=... TINDER_PERSISTENT_DEVICE_ID=... TINDER_DRY_RUN=true
-dotnet run --project MagicMatch
+dotnet run --project MagicMatch.Tinder
+```
+
+```bash
+dotnet build MagicMatch.Bumble && pwsh MagicMatch.Bumble/bin/Debug/net10.0/playwright.ps1 install chromium
+BUMBLE_SESSION=... BUMBLE_DRY_RUN=true BUMBLE_HEADLESS=false dotnet run --project MagicMatch.Bumble
 ```
 
 ```bash
@@ -90,12 +125,17 @@ On GitHub, **Actions → Run Magic Match → Run workflow** has a *dry run* chec
 ## Layout
 
 ```
-MagicMatch/
+MagicMatch.Core/             shared: ProfileFilter (like/pass + reason), criteria, env, delays
+MagicMatch.Tinder/
   Program.cs                 entry point: config, logging, exit codes
   Configuration/BotOptions   env parsing and validation
-  Bot/RecFilter              like/pass decision (with reason)
+  Bot/RecFilter              Tinder card → shared filter
   Bot/MessageComposer        {{NAME}} + message splitting
-  Bot/MagicMatchBot          recs and matches flows
+  Bot/MagicMatchBot          likes-you, recs and matches flows
   Services/                  Refit client, headers, retry, error mapping
-MagicMatch.Tests/            xUnit tests against an in-memory fake API
+MagicMatch.Bumble/
+  BumbleProtocol             reads the page's own encounters/vote traffic
+  PlaywrightBumblePage       the browser tab: session, deck, votes, stop checks
+  BumbleBot                  the run: filter, caps, vote confirmation, dry run
+MagicMatch.Tests/            xUnit tests (fake Tinder API, fake Bumble page)
 ```
