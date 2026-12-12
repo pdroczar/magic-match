@@ -57,7 +57,7 @@ public sealed class BumbleBot(
             summary.Seen++;
 
             logger.LogInformation("{Name}, {Age} | {Distance} | {Photos} photos",
-                profile.Name, profile.Age?.ToString() ?? "?",
+                LogMask.Name(profile.Name), profile.Age?.ToString() ?? "?",
                 profile.DistanceKm is { } km ? $"{km:F1} km" : profile.DistanceText ?? "? km",
                 profile.PhotoCount);
 
@@ -106,7 +106,7 @@ public sealed class BumbleBot(
             if (decision.Like) summary.Likes++; else summary.Passes++;
 
             logger.LogInformation("{Name}, {Age} | {Distance} | {Photos} photos",
-                profile.Name, profile.Age?.ToString() ?? "?",
+                LogMask.Name(profile.Name), profile.Age?.ToString() ?? "?",
                 profile.DistanceKm is { } km ? $"{km:F1} km" : profile.DistanceText ?? "? km",
                 profile.PhotoCount);
             logger.LogInformation("{Mark} {Action} ({Reason})", decision.Like ? "V" : "X", decision.Like ? "Like" : "Pass", decision.Reason);

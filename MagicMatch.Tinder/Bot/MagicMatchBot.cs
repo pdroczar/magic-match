@@ -157,7 +157,7 @@ public sealed class MagicMatchBot(
                 summary.Seen++;
 
                 logger.LogInformation("{Name}, {Age} | {Distance:F1} km | {Photos} photos",
-                    rec.User!.Name, decision.Age?.ToString() ?? "?", decision.DistanceKm, decision.PhotoCount);
+                    LogMask.Name(rec.User!.Name), decision.Age?.ToString() ?? "?", decision.DistanceKm, decision.PhotoCount);
 
                 if (!decision.Like)
                 {
@@ -214,7 +214,7 @@ public sealed class MagicMatchBot(
             summary.Seen++;
 
             logger.LogInformation("{Name}, {Age} | {Distance:F1} km | {Photos} photos",
-                user.Name, decision.Age?.ToString() ?? "?", decision.DistanceKm, decision.PhotoCount);
+                LogMask.Name(user.Name), decision.Age?.ToString() ?? "?", decision.DistanceKm, decision.PhotoCount);
 
             try
             {
@@ -281,7 +281,7 @@ public sealed class MagicMatchBot(
         if (response.IsMatch)
         {
             summary.NewMatches++;
-            logger.LogInformation("It's a match with {Name}!", rec.User.Name);
+            logger.LogInformation("It's a match with {Name}!", LogMask.Name(rec.User.Name));
         }
 
         if (response.IsOutOfLikes)
@@ -343,13 +343,13 @@ public sealed class MagicMatchBot(
                 break;
             }
 
-            logger.LogInformation("Match: {Name} ({Parts} message(s))", match.Person.Name, parts.Count);
+            logger.LogInformation("Match: {Name} ({Parts} message(s))", LogMask.Name(match.Person.Name), parts.Count);
 
             try
             {
                 foreach (var part in parts)
                 {
-                    logger.LogInformation("> {Message}", part);
+                    logger.LogInformation("> {Message}", LogMask.Text(part, match.Person.Name));
 
                     if (!options.DryRun)
                     {
@@ -367,7 +367,7 @@ public sealed class MagicMatchBot(
             }
             catch (TinderApiException ex) when (!ex.IsFatal)
             {
-                logger.LogWarning("Could not message {Name}: {Error}", match.Person.Name, ex.Message);
+                logger.LogWarning("Could not message {Name}: {Error}", LogMask.Name(match.Person.Name), ex.Message);
             }
 
             logger.LogInformation(Separator);
