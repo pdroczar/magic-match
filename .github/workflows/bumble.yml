@@ -1,11 +1,9 @@
 name: Run Magic Match (Bumble)
 
 on:
-  # Hourly from 08:22 to 23:22 Miami time (EST, UTC-5), offset from the Tinder runs.
-  # Scheduled runs only happen while the BUMBLE_SCHEDULE_ENABLED variable is "true".
-  schedule:
-    - cron: "22 13-23 * * *"
-    - cron: "22 0-4 * * *"
+  # No GitHub cron (it fires late or not at all). A scheduled task on Pedro's Mac
+  # dispatches this workflow every 20 minutes, 08:00-23:40 Miami time, while
+  # the BUMBLE_SCHEDULE_ENABLED variable is "true".
   workflow_dispatch:
     inputs:
       dry_run:
@@ -22,7 +20,6 @@ jobs:
     runs-on: ubuntu-latest
     environment: production
     timeout-minutes: 30
-    if: github.event_name != 'schedule' || vars.BUMBLE_SCHEDULE_ENABLED == 'true'
 
     steps:
       - uses: actions/checkout@v4

@@ -1,11 +1,9 @@
 name: Run Magic Match (Tinder)
 
 on:
-  # Every 30 minutes from 08:07 to 23:37 Miami time (EST, UTC-5): 32 runs a day.
-  # Scheduled runs only happen while the TINDER_SCHEDULE_ENABLED variable is "true".
-  schedule:
-    - cron: "7,37 13-23 * * *"
-    - cron: "7,37 0-4 * * *"
+  # No GitHub cron (it fires late or not at all). A scheduled task on Pedro's Mac
+  # dispatches this workflow every 20 minutes, 08:00-23:40 Miami time, while
+  # the TINDER_SCHEDULE_ENABLED variable is "true".
   workflow_dispatch:
     inputs:
       dry_run:
@@ -23,7 +21,6 @@ jobs:
     runs-on: ubuntu-latest
     environment: production
     timeout-minutes: 45
-    if: github.event_name != 'schedule' || vars.TINDER_SCHEDULE_ENABLED == 'true'
 
     steps:
       - name: Checkout

@@ -17,8 +17,8 @@ The Tinder bot, each run:
 2. Fetches recommendations (`GET /v2/recs/core`) and likes or passes each profile against your filters.
 3. Greets new matches that have no messages yet (`GET /v2/matches?message=0`, `POST /user/matches/{id}`).
 
-It runs on GitHub Actions every 30 minutes from 08:07 to 23:37 Miami time (32 runs a day) (`ENVIRONMENT=production`, one pass per run) or locally in a loop.
-Scheduled runs are off unless the variable `TINDER_SCHEDULE_ENABLED` is `true`; manual runs always work.
+It runs on GitHub Actions (`ENVIRONMENT=production`, one pass per run) or locally in a loop.
+GitHub's own cron is not used (it fires late or skips runs): a scheduled task on Pedro's Mac dispatches the workflow every 20 minutes, 08:00–23:40 Miami time, while the variable `TINDER_SCHEDULE_ENABLED` is `true`.
 
 > Automated swiping is against Tinder's Terms of Use and can get the account banned. Keep the delays human-like, cap likes per run, and stop if Tinder shows a challenge.
 
@@ -62,7 +62,7 @@ Secrets: `TINDER_AUTH_TOKEN`, `TINDER_PERSISTENT_DEVICE_ID`. Everything else is 
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `ENVIRONMENT` | – | `production` runs once and exits; anything else loops |
-| `TINDER_SCHEDULE_ENABLED` | – | `true` lets the cron schedule run the bot (workflow only) |
+| `TINDER_SCHEDULE_ENABLED` | – | `true` lets the 20-minute dispatcher start runs (on/off switch) |
 | `TINDER_DRY_RUN` | `false` | Read only: log decisions, send no like/pass/message |
 | `TINDER_LOCALE` | `pt` | `locale` query parameter |
 | `TINDER_APP_VERSION`, `TINDER_USER_AGENT` | – | Optional client identity headers |
@@ -97,7 +97,7 @@ In Bumble, women message first in matches with women, so this bot only votes.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `BUMBLE_SCHEDULE_ENABLED` | – | `true` lets the hourly schedule run it (08:22–23:22 Miami) |
+| `BUMBLE_SCHEDULE_ENABLED` | – | `true` lets the 20-minute dispatcher start runs (on/off switch) |
 | `BUMBLE_DRY_RUN` | `false` | Evaluate loaded profiles without voting (manual runs default to dry run) |
 | `BUMBLE_MAX_LIKES_PER_EXECUTION` | `20` | Like cap per run |
 | `BUMBLE_MAX_PROFILES_PER_EXECUTION` | `40` | Cards per run |
