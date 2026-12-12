@@ -1,9 +1,13 @@
 name: Run Magic Match (Tinder)
 
 on:
-  # No GitHub cron (it fires late or not at all). A scheduled task on Pedro's Mac
-  # dispatches this workflow every 20 minutes, 08:00-23:40 Miami time, while
-  # the TINDER_SCHEDULE_ENABLED variable is "true".
+  # Two triggers, both gated by the TINDER_SCHEDULE_ENABLED variable:
+  # - main: a scheduled task on Pedro's Mac dispatches every 20 min, 08:00-23:40 Miami;
+  # - fallback: this GitHub cron (08:10-23:50 Miami, EST/UTC-5), which skips itself
+  #   when any run started in the last 15 minutes, so the two never double the volume.
+  schedule:
+    - cron: "10,30,50 13-23 * * *"
+    - cron: "10,30,50 0-4 * * *"
   workflow_dispatch:
     inputs:
       dry_run:
@@ -21,23 +25,44 @@ jobs:
     runs-on: ubuntu-latest
     environment: production
     timeout-minutes: 45
+    if: github.event_name != 'schedule' || vars.TINDER_SCHEDULE_ENABLED == 'true'
+    permissions:
+      actions: read
+      contents: read
 
     steps:
+      - name: Skip if a run started in the last 15 minutes (cron fallback only)
+        id: guard
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          since=$(date -u -d '15 minutes ago' +%Y-%m-%dT%H:%M:%SZ)
+          recent=$(gh run list -R "$GITHUB_REPOSITORY" -w build.yml -L 20 --json databaseId,createdAt \
+            --jq "[.[] | select(.databaseId != ${{ github.run_id }} and .createdAt >= \"$since\")] | length")
+          echo "Runs started since $since: $recent"
+          if [ "$recent" -gt 0 ]; then echo "skip=true" >> "$GITHUB_OUTPUT"; fi
+
       - name: Checkout
+        if: steps.guard.outputs.skip != 'true'
         uses: actions/checkout@v4
 
       - name: Setup
+        if: steps.guard.outputs.skip != 'true'
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
 
       - name: Restore
+        if: steps.guard.outputs.skip != 'true'
         run: dotnet restore MagicMatch.Tinder/MagicMatch.Tinder.csproj
 
       - name: Build
+        if: steps.guard.outputs.skip != 'true'
         run: dotnet build MagicMatch.Tinder/MagicMatch.Tinder.csproj --configuration Release --no-restore
 
       - name: Run
+        if: steps.guard.outputs.skip != 'true'
         run: dotnet run --project ./MagicMatch.Tinder/MagicMatch.Tinder.csproj --configuration Release --no-build
         env:
           ENVIRONMENT: ${{ vars.ENVIRONMENT }}
