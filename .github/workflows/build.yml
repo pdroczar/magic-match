@@ -1,13 +1,11 @@
 name: Run Magic Match
 
 on:
-  # 4 runs a day at 08:17, 12:47, 17:17 and 21:47 (Brasília, UTC-3).
+  # 12 runs a day, hourly from 10:37 to 21:37 Miami time (EST, UTC-5).
   # Scheduled runs only happen while the TINDER_SCHEDULE_ENABLED variable is "true".
   schedule:
-    - cron: "17 11 * * *"
-    - cron: "47 15 * * *"
-    - cron: "17 20 * * *"
-    - cron: "47 0 * * *"
+    - cron: "37 15-23 * * *"
+    - cron: "37 0-2 * * *"
   workflow_dispatch:
     inputs:
       dry_run:

@@ -5,7 +5,7 @@ A small .NET 10 bot for your own Tinder account. Each run it:
 1. Fetches recommendations (`GET /v2/recs/core`) and likes or passes each profile against your filters.
 2. Greets new matches that have no messages yet (`GET /v2/matches?message=0`, `POST /user/matches/{id}`).
 
-It runs on GitHub Actions 4 times a day (`ENVIRONMENT=production`, one pass per run) or locally in a loop.
+It runs on GitHub Actions 12 times a day (hourly, 10:37–21:37 Miami time) (`ENVIRONMENT=production`, one pass per run) or locally in a loop.
 Scheduled runs are off unless the variable `TINDER_SCHEDULE_ENABLED` is `true`; manual runs always work.
 
 > Automated swiping is against Tinder's Terms of Use and can get the account banned. Keep the delays human-like, cap likes per run, and stop if Tinder shows a challenge.

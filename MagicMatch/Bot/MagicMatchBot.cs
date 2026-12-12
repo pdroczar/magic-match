@@ -92,8 +92,8 @@ public sealed class MagicMatchBot(
         }
 
         logger.LogInformation("[RECS] === Summary ===");
-        logger.LogInformation("[RECS] Profiles: {Total} | Likes: {Likes} | Passes: {Passes} | New matches: {Matches} | Failed: {Failed}",
-            summary.Seen, summary.Likes, summary.Passes, summary.NewMatches, summary.Failed);
+        logger.LogInformation("[RECS] Profiles: {Total} | Likes: {Likes} | Passes: {Passes} | New matches: {Matches} | Failed: {Failed}{DryRun}",
+            summary.Seen, summary.Likes, summary.Passes, summary.NewMatches, summary.Failed, options.DryRun ? " (dry run: nothing sent)" : "");
         if (summary.LikesRemaining is { } remaining)
             logger.LogInformation("[RECS] Likes remaining today: {Remaining}", remaining);
 
@@ -271,7 +271,8 @@ public sealed class MagicMatchBot(
         }
 
         logger.LogInformation("[MATCHES] === Summary ===");
-        logger.LogInformation("[MATCHES] Messages sent: {Sent} to {Matches} match(es)", messagesSent, pending.Count);
+        logger.LogInformation("[MATCHES] Messages {Verb}: {Sent} to {Matches} match(es)",
+            options.DryRun ? "that would be sent" : "sent", messagesSent, pending.Count);
         return messagesSent;
     }
 
