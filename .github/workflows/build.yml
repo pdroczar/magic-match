@@ -1,7 +1,8 @@
 name: Run Magic Match (Tinder)
 
 on:
-  # Two triggers, around the clock, both gated by the TINDER_SCHEDULE_ENABLED variable:
+  # Triggers, around the clock, all gated by the TINDER_SCHEDULE_ENABLED variable:
+  # - chain: every successful run dispatches the next one (see the last step);
   # - main: a Claude scheduled task on Pedro's Mac dispatches every 5 minutes
   #   (skipping while a run is still going);
   # - fallback: this GitHub cron (every 5 min), which skips itself when any run
@@ -27,10 +28,14 @@ jobs:
     environment: production
     timeout-minutes: 45
     permissions:
-      actions: read
+      actions: write   # read: guard; write: chain the next run
       contents: read
 
     steps:
+      - name: Record start
+        id: start
+        run: echo "epoch=$(date +%s)" >> "$GITHUB_OUTPUT"
+
       - name: Skip if switched off or a run started too recently (cron fallback only)
         id: guard
         if: github.event_name == 'schedule'
@@ -100,3 +105,22 @@ jobs:
           TINDER_DELAY_MATCHES_MAX_MS: ${{ vars.TINDER_DELAY_MATCHES_MAX_MS }}
           TINDER_DELAY_BETWEEN_EXECUTIONS_MIN_MINUTES: ${{ vars.TINDER_DELAY_BETWEEN_EXECUTIONS_MIN_MINUTES }}
           TINDER_DELAY_BETWEEN_EXECUTIONS_MAX_MINUTES: ${{ vars.TINDER_DELAY_BETWEEN_EXECUTIONS_MAX_MINUTES }}
+
+      # The main loop: every successful run starts the next one, (BOT_MIN_GAP_MINUTES + 1)
+      # minutes after it began. workflow_dispatch from GITHUB_TOKEN is allowed to start runs.
+      # A failed run (401, 403, ...) breaks the chain on purpose; cron or a manual run restarts it.
+      - name: Chain the next run
+        if: success() && steps.guard.outputs.skip != 'true' && inputs.dry_run != true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "${{ vars.TINDER_SCHEDULE_ENABLED }}" != "true" ]; then
+            echo "TINDER_SCHEDULE_ENABLED is not 'true': not chaining."; exit 0
+          fi
+          gap="${{ vars.BOT_MIN_GAP_MINUTES }}"; gap="${gap:-4}"
+          interval=$(( (gap + 1) * 60 ))
+          elapsed=$(( $(date +%s) - ${{ steps.start.outputs.epoch }} ))
+          wait=$(( interval - elapsed ))
+          if [ "$wait" -gt 0 ]; then echo "Waiting ${wait}s so runs start every $((gap + 1)) min"; sleep "$wait"; fi
+          gh workflow run build.yml -R "$GITHUB_REPOSITORY" --ref main
+          echo "Next run dispatched."
