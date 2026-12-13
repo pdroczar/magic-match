@@ -1,13 +1,14 @@
 name: Run Magic Match (Tinder)
 
 on:
-  # Triggers, around the clock, all gated by the TINDER_SCHEDULE_ENABLED variable:
-  # - chain: every successful run dispatches the next one (see the last step);
-  # - main: a Claude scheduled task on Pedro's Mac dispatches every 5 minutes
-  #   (skipping while a run is still going);
+  # Triggers, all gated by the TINDER_SCHEDULE_ENABLED variable:
+  # - main: every successful run dispatches the next one, BOT_MIN_GAP_MINUTES + 1
+  #   minutes after it started (see the last step);
   # - fallback: this GitHub cron (every 5 min), which skips itself when any run
-  #   started in the last BOT_MIN_GAP_MINUTES minutes (default 4), so the two never
-  #   double the volume. Set BOT_MIN_GAP_MINUTES=9 for a run every ~10 minutes.
+  #   started in the last BOT_MIN_GAP_MINUTES minutes (default 4), and restarts the
+  #   chain after a failure or each morning.
+  # Optional BOT_ACTIVE_HOURS ("8-1" = 08:00 to 01:00, in BOT_TIMEZONE, default
+  # America/New_York): outside it the cron skips and the chain stops.
   schedule:
     - cron: "*/5 * * * *"
   workflow_dispatch:
@@ -45,6 +46,17 @@ jobs:
           # Environment variables are only visible inside steps, so the on/off switch is checked here.
           if [ "${{ vars.TINDER_SCHEDULE_ENABLED }}" != "true" ]; then
             echo "TINDER_SCHEDULE_ENABLED is not 'true': skipping."; echo "skip=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          in_window() {  # $1 = epoch seconds; true when inside BOT_ACTIVE_HOURS (or none set)
+            hours="${{ vars.BOT_ACTIVE_HOURS }}"; [ -z "$hours" ] && return 0
+            tz="${{ vars.BOT_TIMEZONE }}"; tz="${tz:-America/New_York}"
+            from=$((10#${hours%-*})); to=$((10#${hours#*-}))
+            h=$((10#$(TZ="$tz" date -d "@$1" +%H)))
+            if [ "$from" -le "$to" ]; then [ "$h" -ge "$from" ] && [ "$h" -lt "$to" ]
+            else [ "$h" -ge "$from" ] || [ "$h" -lt "$to" ]; fi
+          }
+          if ! in_window "$(date +%s)"; then
+            echo "Outside BOT_ACTIVE_HOURS (${{ vars.BOT_ACTIVE_HOURS }}): skipping."; echo "skip=true" >> "$GITHUB_OUTPUT"; exit 0
           fi
           gap="${{ vars.BOT_MIN_GAP_MINUTES }}"; gap="${gap:-4}"
           since=$(date -u -d "$gap minutes ago" +%Y-%m-%dT%H:%M:%SZ)
@@ -121,6 +133,17 @@ jobs:
           interval=$(( (gap + 1) * 60 ))
           elapsed=$(( $(date +%s) - ${{ steps.start.outputs.epoch }} ))
           wait=$(( interval - elapsed ))
+          in_window() {  # $1 = epoch seconds; true when inside BOT_ACTIVE_HOURS (or none set)
+            hours="${{ vars.BOT_ACTIVE_HOURS }}"; [ -z "$hours" ] && return 0
+            tz="${{ vars.BOT_TIMEZONE }}"; tz="${tz:-America/New_York}"
+            from=$((10#${hours%-*})); to=$((10#${hours#*-}))
+            h=$((10#$(TZ="$tz" date -d "@$1" +%H)))
+            if [ "$from" -le "$to" ]; then [ "$h" -ge "$from" ] && [ "$h" -lt "$to" ]
+            else [ "$h" -ge "$from" ] || [ "$h" -lt "$to" ]; fi
+          }
+          if ! in_window "$(( $(date +%s) + (wait > 0 ? wait : 0) ))"; then
+            echo "Next start would be outside BOT_ACTIVE_HOURS (${{ vars.BOT_ACTIVE_HOURS }}): stopping the chain; the cron restarts it."; exit 0
+          fi
           if [ "$wait" -gt 0 ]; then echo "Waiting ${wait}s so runs start every $((gap + 1)) min"; sleep "$wait"; fi
           gh workflow run build.yml -R "$GITHUB_REPOSITORY" --ref main
           echo "Next run dispatched."
