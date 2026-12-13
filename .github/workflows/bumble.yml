@@ -2,11 +2,12 @@ name: Run Magic Match (Bumble)
 
 on:
   # Two triggers, around the clock, both gated by the BUMBLE_SCHEDULE_ENABLED variable:
-  # - main: a Claude scheduled task on Pedro's Mac dispatches every 20 minutes;
-  # - fallback: this GitHub cron (:10/:30/:50), which skips itself when any run
-  #   started in the last 15 minutes, so the two never double the volume.
+  # - main: a Claude scheduled task on Pedro's Mac dispatches every 5 minutes
+  #   (skipping while a run is still going);
+  # - fallback: this GitHub cron (every 5 min), which skips itself when any run
+  #   started in the last 4 minutes, so the two never double the volume.
   schedule:
-    - cron: "10,30,50 * * * *"
+    - cron: "*/5 * * * *"
   workflow_dispatch:
     inputs:
       dry_run:
@@ -28,7 +29,7 @@ jobs:
       contents: read
 
     steps:
-      - name: Skip if switched off or a run started in the last 15 minutes (cron fallback only)
+      - name: Skip if switched off or a run started in the last 4 minutes (cron fallback only)
         id: guard
         if: github.event_name == 'schedule'
         env:
@@ -38,7 +39,7 @@ jobs:
           if [ "${{ vars.BUMBLE_SCHEDULE_ENABLED }}" != "true" ]; then
             echo "BUMBLE_SCHEDULE_ENABLED is not 'true': skipping."; echo "skip=true" >> "$GITHUB_OUTPUT"; exit 0
           fi
-          since=$(date -u -d '15 minutes ago' +%Y-%m-%dT%H:%M:%SZ)
+          since=$(date -u -d '4 minutes ago' +%Y-%m-%dT%H:%M:%SZ)
           recent=$(gh run list -R "$GITHUB_REPOSITORY" -w bumble.yml -L 20 --json databaseId,createdAt \
             --jq "[.[] | select(.databaseId != ${{ github.run_id }} and .createdAt >= \"$since\")] | length")
           echo "Runs started since $since: $recent"
