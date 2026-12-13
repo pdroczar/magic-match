@@ -1,13 +1,12 @@
 name: Run Magic Match (Tinder)
 
 on:
-  # Two triggers, both gated by the TINDER_SCHEDULE_ENABLED variable:
-  # - main: a scheduled task on Pedro's Mac dispatches every 20 min, 08:00-23:40 Miami;
-  # - fallback: this GitHub cron (08:10-23:50 Miami, EST/UTC-5), which skips itself
-  #   when any run started in the last 15 minutes, so the two never double the volume.
+  # Two triggers, around the clock, both gated by the TINDER_SCHEDULE_ENABLED variable:
+  # - main: a Claude scheduled task on Pedro's Mac dispatches every 20 minutes;
+  # - fallback: this GitHub cron (:10/:30/:50), which skips itself when any run
+  #   started in the last 15 minutes, so the two never double the volume.
   schedule:
-    - cron: "10,30,50 13-23 * * *"
-    - cron: "10,30,50 0-4 * * *"
+    - cron: "10,30,50 * * * *"
   workflow_dispatch:
     inputs:
       dry_run:
@@ -39,11 +38,6 @@ jobs:
           # Environment variables are only visible inside steps, so the on/off switch is checked here.
           if [ "${{ vars.TINDER_SCHEDULE_ENABLED }}" != "true" ]; then
             echo "TINDER_SCHEDULE_ENABLED is not 'true': skipping."; echo "skip=true" >> "$GITHUB_OUTPUT"; exit 0
-          fi
-          # GitHub cron can fire hours late: never run outside 08:00-23:59 Miami time.
-          hour=$(TZ=America/New_York date +%-H)
-          if [ "$hour" -lt 8 ]; then
-            echo "It is ${hour}h in Miami: skipping."; echo "skip=true" >> "$GITHUB_OUTPUT"; exit 0
           fi
           since=$(date -u -d '15 minutes ago' +%Y-%m-%dT%H:%M:%SZ)
           recent=$(gh run list -R "$GITHUB_REPOSITORY" -w build.yml -L 20 --json databaseId,createdAt \
