@@ -5,7 +5,8 @@ on:
   # - main: a Claude scheduled task on Pedro's Mac dispatches every 5 minutes
   #   (skipping while a run is still going);
   # - fallback: this GitHub cron (every 5 min), which skips itself when any run
-  #   started in the last 4 minutes, so the two never double the volume.
+  #   started in the last BOT_MIN_GAP_MINUTES minutes (default 4), so the two never
+  #   double the volume. Set BOT_MIN_GAP_MINUTES=9 for a run every ~10 minutes.
   schedule:
     - cron: "*/5 * * * *"
   workflow_dispatch:
@@ -30,7 +31,7 @@ jobs:
       contents: read
 
     steps:
-      - name: Skip if switched off or a run started in the last 4 minutes (cron fallback only)
+      - name: Skip if switched off or a run started too recently (cron fallback only)
         id: guard
         if: github.event_name == 'schedule'
         env:
@@ -40,7 +41,8 @@ jobs:
           if [ "${{ vars.TINDER_SCHEDULE_ENABLED }}" != "true" ]; then
             echo "TINDER_SCHEDULE_ENABLED is not 'true': skipping."; echo "skip=true" >> "$GITHUB_OUTPUT"; exit 0
           fi
-          since=$(date -u -d '4 minutes ago' +%Y-%m-%dT%H:%M:%SZ)
+          gap="${{ vars.BOT_MIN_GAP_MINUTES }}"; gap="${gap:-4}"
+          since=$(date -u -d "$gap minutes ago" +%Y-%m-%dT%H:%M:%SZ)
           recent=$(gh run list -R "$GITHUB_REPOSITORY" -w build.yml -L 20 --json databaseId,createdAt \
             --jq "[.[] | select(.databaseId != ${{ github.run_id }} and .createdAt >= \"$since\")] | length")
           echo "Runs started since $since: $recent"
