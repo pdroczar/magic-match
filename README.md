@@ -123,6 +123,12 @@ BUMBLE_SESSION=... BUMBLE_DRY_RUN=true BUMBLE_HEADLESS=false dotnet run --projec
 dotnet test
 ```
 
+Run report (start, end, gap between runs, likes, passes, matches, messages; Miami time):
+
+```bash
+python3 scripts/report.py 24
+```
+
 On GitHub, **Actions → Run Magic Match → Run workflow** has a *dry run* checkbox.
 
 ## Layout
