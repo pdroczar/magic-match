@@ -24,18 +24,26 @@ jobs:
     runs-on: ubuntu-latest
     environment: production
     timeout-minutes: 30
-    if: github.event_name != 'schedule' || vars.BUMBLE_SCHEDULE_ENABLED == 'true'
     permissions:
       actions: read
       contents: read
 
     steps:
-      - name: Skip if a run started in the last 15 minutes (cron fallback only)
+      - name: Skip if switched off or a run started in the last 15 minutes (cron fallback only)
         id: guard
         if: github.event_name == 'schedule'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # Environment variables are only visible inside steps, so the on/off switch is checked here.
+          if [ "${{ vars.BUMBLE_SCHEDULE_ENABLED }}" != "true" ]; then
+            echo "BUMBLE_SCHEDULE_ENABLED is not 'true': skipping."; echo "skip=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          # GitHub cron can fire hours late: never run outside 08:00-23:59 Miami time.
+          hour=$(TZ=America/New_York date +%-H)
+          if [ "$hour" -lt 8 ]; then
+            echo "It is ${hour}h in Miami: skipping."; echo "skip=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
           since=$(date -u -d '15 minutes ago' +%Y-%m-%dT%H:%M:%SZ)
           recent=$(gh run list -R "$GITHUB_REPOSITORY" -w bumble.yml -L 20 --json databaseId,createdAt \
             --jq "[.[] | select(.databaseId != ${{ github.run_id }} and .createdAt >= \"$since\")] | length")
