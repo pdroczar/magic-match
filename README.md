@@ -18,7 +18,8 @@ The Tinder bot, each run:
 3. Greets new matches that have no messages yet (`GET /v2/matches?message=0`, `POST /user/matches/{id}`).
 
 It runs on GitHub Actions (`ENVIRONMENT=production`, one pass per run) or locally in a loop.
-Two triggers, around the clock, both only while the variable `TINDER_SCHEDULE_ENABLED` is `true`:
+Triggers, around the clock, all only while the variable `TINDER_SCHEDULE_ENABLED` is `true`:
+- chain: every successful run dispatches the next one, `BOT_MIN_GAP_MINUTES + 1` minutes after it started (a failed run breaks the chain on purpose);
 - main: a Claude scheduled task on Pedro's Mac dispatches the workflow every 5 minutes, skipping while a run is still going;
 - fallback: GitHub cron every 5 minutes, which skips itself if any run started in the last `BOT_MIN_GAP_MINUTES` minutes (default 4; `9` gives a run every ~10 minutes), so the volume never doubles.
 
