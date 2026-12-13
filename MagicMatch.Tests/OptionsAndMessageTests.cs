@@ -67,4 +67,15 @@ public class OptionsAndMessageTests
         Assert.Equal(int.MaxValue, FakeTinder.Options().MaxLikesPerExecution);
         Assert.Equal(5, FakeTinder.Options(e => e["TINDER_MAX_LIKES_PER_EXECUTION"] = "5").MaxLikesPerExecution);
     }
+
+    [Fact]
+    public void Picks_one_opener_per_match_from_several_lines()
+    {
+        const string template = "Hey {{NAME}}! A?\r\n\nHi {{NAME}}! B?\n  Yo {{NAME}}! C?  ";
+        var picked = Enumerable.Range(0, 200).Select(i => MessageComposer.PickVariant(template, new Random(i))).Distinct().ToList();
+
+        Assert.Equal(3, picked.Count);
+        Assert.All(picked, v => Assert.DoesNotContain("\n", v));
+        Assert.Equal("Only one", MessageComposer.PickVariant("Only one"));
+    }
 }

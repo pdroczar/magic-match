@@ -78,7 +78,7 @@ Secrets: `TINDER_AUTH_TOKEN`, `TINDER_PERSISTENT_DEVICE_ID`. Everything else is 
 | `TINDER_MAX_LIKE_BACKS_PER_EXECUTION` | `50` | Like-back cap per run (separate from the swipe cap) |
 | `TINDER_RECS_REQUESTS_PER_EXECUTION` | `3` | Recs batches per run |
 | `TINDER_MAX_LIKES_PER_EXECUTION` | unlimited | Like cap per run |
-| `TINDER_MESSAGE` | `😊` | First message; `{{NAME}}` is replaced by the match's name |
+| `TINDER_MESSAGE` | `😊` | First message; `{{NAME}}` is replaced by the match's name. Several openers, one per line: one is picked at random per match |
 | `TINDER_MESSAGE_SEPARATOR` | `.` | Splits `TINDER_MESSAGE` into several messages (use `\|` to keep periods) |
 | `TINDER_MATCHES_PAGE_SIZE` | `60` | Matches fetched per run (1–100) |
 | `TINDER_MAX_ERRORS` | `3` | Consecutive failures before the loop stops (dev mode) |

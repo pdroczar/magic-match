@@ -336,7 +336,7 @@ public sealed class MagicMatchBot(
 
         foreach (var match in pending)
         {
-            var parts = MessageComposer.Compose(options.Message, match.Person!.Name, options.MessageSeparator);
+            var parts = MessageComposer.Compose(MessageComposer.PickVariant(options.Message), match.Person!.Name, options.MessageSeparator);
             if (parts.Count == 0)
             {
                 logger.LogWarning("[MATCHES] TINDER_MESSAGE is empty. Skipping all matches.");
