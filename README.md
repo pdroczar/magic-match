@@ -5,7 +5,7 @@ Dating bots for your own accounts, one per app, sharing the same filters:
 | Bot | Project | Workflow | How it talks to the app |
 | --- | --- | --- | --- |
 | Tinder | `MagicMatch.Tinder` | `build.yml` | Web API with your token |
-| Bumble | `MagicMatch.Bumble` | `bumble.yml` | Drives bumble.com in a browser with your session |
+| Bumble | `MagicMatch.Bumble` | local (launchd) | Drives the Android app on an emulator on your Mac |
 
 Hinge has no web app, so there is no Hinge bot.
 
@@ -90,22 +90,33 @@ Secrets: `TINDER_AUTH_TOKEN`, `TINDER_PERSISTENT_DEVICE_ID`. Everything else is 
 
 ## Bumble
 
-The Bumble bot opens **bumble.com/app** in a headless Chromium with your `session` cookie and works the deck like a person would: it reads the profiles the page itself loaded, applies the filters, and presses like (→) or pass (←). Every vote is confirmed from the request the page itself sent; if the page voted on a different card, or no vote went out (out of votes, paywall, UI change), the run stops.
+Bumble discontinued its web app, so this bot drives the **official Android app** on an Android emulator on your Mac (Android SDK from Homebrew, AVD `bumble`, Google Play build). You sign in to Google Play and Bumble yourself, once, in the emulator window; the bot never touches credentials.
 
-It never builds or signs Bumble requests itself, and never tries to solve a challenge: a sign-in page or a verification screen stops the run.
+It works the deck like a person: for the card on top it scrolls through the whole profile (main photo, bio, photos, prompts, location), applies the filters, then taps the card's own **Like** or **Not for me** button. A vote counts only once the card is gone from the screen. It never talks to Bumble's servers itself and never bypasses anything: a dialog it does not know, a verification, a paywall or any other unexpected screen stops the run and saves a screenshot next to the log.
 
-In Bumble, women message first in matches with women, so this bot only votes.
+How a card is read (`CardReading`): the deck holds two card views and the UI dump does not say which is on top, so the card being read is the one that is scrolled. Each 600 px scroll is lined up with the previous frame by the block edges both frames share, so every block gets an absolute position and photos are counted once.
 
-**Session:** sign in at bumble.com, DevTools → **Application → Cookies → https://bumble.com**, copy the `session` cookie → secret `BUMBLE_SESSION` (environment `production`).
+In Bumble, women message first in matches with women, so this bot only votes (matches are logged).
 
-| Variable | Default | Meaning |
+**Install the schedule** (every 20 min, 08:00–01:00 Miami by default; starts a windowless emulator when none is running, stops it off-hours):
+
+```bash
+scripts/bumble-install.sh            # writes ~/.config/magic-match/bumble.env on first run
+scripts/bumble-install.sh --uninstall
+```
+
+Log: `~/Library/Logs/magic-match/bumble.log`. The Mac must be awake (launchd skips runs while it sleeps).
+
+| Variable (in `bumble.env`) | Default | Meaning |
 | --- | --- | --- |
-| `BUMBLE_SCHEDULE_ENABLED` | – | `true` lets the 20-minute dispatcher start runs (on/off switch) |
-| `BUMBLE_DRY_RUN` | `false` | Evaluate loaded profiles without voting (manual runs default to dry run) |
-| `BUMBLE_MAX_LIKES_PER_EXECUTION` | `20` | Like cap per run |
-| `BUMBLE_MAX_PROFILES_PER_EXECUTION` | `40` | Cards per run |
-| `BUMBLE_DELAY_VOTES_MIN_MS` / `_MAX_MS` | `8000` / `20000` | Delay between votes |
-| `BUMBLE_MIN_AGE`, `BUMBLE_MAX_AGE`, `BUMBLE_MAX_DISTANCE_KM`, `BUMBLE_MIN_PHOTOS`, `BUMBLE_MIN_NAME_LENGTH`, `BUMBLE_REQUIRE_BIO`, `BUMBLE_BIO_EXCLUDE_KEYWORDS` | the `TINDER_*` value | Filters |
+| `BUMBLE_SCHEDULE_ENABLED` | – | `true` lets the scheduled runs work (on/off switch) |
+| `BUMBLE_ACTIVE_HOURS` / `BUMBLE_TIMEZONE` | – / `America/New_York` | Window like `8-1` (wraps midnight); outside it runs are idle |
+| `BUMBLE_DRY_RUN` | `false` | Read and evaluate the top card without voting |
+| `BUMBLE_MAX_LIKES_PER_EXECUTION` | `0` | Like cap per run (0 = none) |
+| `BUMBLE_MAX_PROFILES_PER_EXECUTION` | `20` | Cards per run (~50 s each) |
+| `BUMBLE_DELAY_VOTES_MIN_MS` / `_MAX_MS` | `2000` / `6000` | Pause after each vote |
+| `BUMBLE_ADB`, `BUMBLE_DEVICE`, `BUMBLE_AVD` | from `ANDROID_HOME`, –, `bumble` | Emulator plumbing |
+| `BUMBLE_MIN_AGE`, `BUMBLE_MAX_AGE`, `BUMBLE_MIN_PHOTOS`, `BUMBLE_MIN_NAME_LENGTH`, `BUMBLE_REQUIRE_BIO`, `BUMBLE_BIO_EXCLUDE_KEYWORDS` | the `TINDER_*` value | Filters (the app shows a city, not a distance: distance comes from Bumble's own filters) |
 
 ## Running
 
@@ -115,8 +126,7 @@ dotnet run --project MagicMatch.Tinder
 ```
 
 ```bash
-dotnet build MagicMatch.Bumble && pwsh MagicMatch.Bumble/bin/Debug/net10.0/playwright.ps1 install chromium
-BUMBLE_SESSION=... BUMBLE_DRY_RUN=true BUMBLE_HEADLESS=false dotnet run --project MagicMatch.Bumble
+BUMBLE_ADB=$ANDROID_HOME/platform-tools/adb BUMBLE_DRY_RUN=true dotnet run --project MagicMatch.Bumble
 ```
 
 ```bash
@@ -143,8 +153,12 @@ MagicMatch.Tinder/
   Bot/MagicMatchBot          likes-you, recs and matches flows
   Services/                  Refit client, headers, retry, error mapping
 MagicMatch.Bumble/
-  BumbleProtocol             reads the page's own encounters/vote traffic
-  PlaywrightBumblePage       the browser tab: session, deck, votes, stop checks
+  BumbleScreen               parses the app's UI dump: card views, blocks, dialogs
+  CardReading                puts a card together from scrolled frames (photos, bio, city)
+  AndroidBumblePage          the app via adb: open deck, read card, vote, stop checks
+  Adb                        dumps, taps, drags, screenshots
   BumbleBot                  the run: filter, caps, vote confirmation, dry run
+scripts/bumble-run.sh        one scheduled pass (window, emulator, build, run)
+scripts/bumble-install.sh    launchd job + default config
 MagicMatch.Tests/            xUnit tests (fake Tinder API, fake Bumble page)
 ```

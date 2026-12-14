@@ -3,16 +3,13 @@ using Microsoft.Extensions.Logging;
 
 namespace MagicMatch.Bumble;
 
-/// <summary>The bumble.com tab, as the bot sees it. Implemented with Playwright; faked in tests.</summary>
+/// <summary>The Bumble deck, as the bot sees it. Implemented on the Android app (<see cref="AndroidBumblePage"/>); faked in tests.</summary>
 public interface IBumblePage
 {
-    /// <summary>The profile currently on screen (head of the deck), waiting for more cards if needed. Null when the deck is empty.</summary>
+    /// <summary>The profile on top of the deck, fully read. Null when the deck is empty.</summary>
     Task<BumbleProfile?> CurrentAsync(CancellationToken ct);
 
-    /// <summary>Every card the page has loaded and not voted on yet, in deck order.</summary>
-    IReadOnlyList<BumbleProfile> LoadedDeck { get; }
-
-    /// <summary>Votes on the card on screen through the page's own UI and returns the vote the page actually sent, or null if none was seen.</summary>
+    /// <summary>Votes on that profile with the app's own buttons; returns the vote once the card is gone, or null if it was not.</summary>
     Task<BumbleVote?> VoteAsync(bool like, CancellationToken ct);
 }
 
@@ -56,12 +53,9 @@ public sealed class BumbleBot(
             var decision = _filter.Evaluate(profile.ToFacts());
             summary.Seen++;
 
-            logger.LogInformation("{Name}, {Age} | {Distance} | {Photos} photos",
-                LogMask.Name(profile.Name), profile.Age?.ToString() ?? "?",
-                profile.DistanceKm is { } km ? $"{km:F1} km" : profile.DistanceText ?? "? km",
-                profile.PhotoCount);
+            LogProfile(profile);
 
-            if (decision.Like && summary.Likes >= options.MaxLikesPerExecution)
+            if (decision.Like && options.MaxLikesPerExecution > 0 && summary.Likes >= options.MaxLikesPerExecution)
             {
                 logger.LogInformation("[BUMBLE] Like cap for this run reached ({Max}).", options.MaxLikesPerExecution);
                 break;
@@ -71,15 +65,15 @@ public sealed class BumbleBot(
 
             var vote = await page.VoteAsync(decision.Like, ct)
                 ?? throw new BumbleStopException(
-                    "The vote was not confirmed by the page (out of votes, a paywall, or the page changed). Stopping.");
+                    "The vote was not confirmed: the card is still on screen (out of votes, a paywall, or the app changed). Stopping.");
 
             if (vote.PersonId != profile.Id)
                 throw new BumbleStopException(
-                    $"The page voted on a different profile than the one evaluated ({vote.PersonId} vs {profile.Id}). Stopping to stay safe.");
+                    $"The app voted on a different profile than the one evaluated ({vote.PersonId} vs {profile.Id}). Stopping to stay safe.");
 
             if (vote.IsLike != decision.Like)
                 throw new BumbleStopException(
-                    $"The page sent a {(vote.IsLike ? "like" : "pass")} instead of a {(decision.Like ? "like" : "pass")}. Stopping.");
+                    $"The app sent a {(vote.IsLike ? "like" : "pass")} instead of a {(decision.Like ? "like" : "pass")}. Stopping.");
 
             if (vote.IsLike) summary.Likes++; else summary.Passes++;
 
@@ -90,30 +84,28 @@ public sealed class BumbleBot(
         return LogSummary(summary);
     }
 
-    /// <summary>Evaluates every card the page loaded, without voting (so the deck never moves).</summary>
+    /// <summary>Reads and evaluates the card on top without voting (so the deck never moves).</summary>
     private async Task<BumbleSummary> DryRunAsync(BumbleSummary summary, CancellationToken ct)
     {
-        if (await page.CurrentAsync(ct) is null)
+        var profile = await page.CurrentAsync(ct);
+        if (profile is null)
         {
             logger.LogInformation("[BUMBLE] No profiles in the deck.");
             return LogSummary(summary);
         }
 
-        foreach (var profile in page.LoadedDeck.Take(options.MaxProfilesPerExecution))
-        {
-            var decision = _filter.Evaluate(profile.ToFacts());
-            summary.Seen++;
-            if (decision.Like) summary.Likes++; else summary.Passes++;
-
-            logger.LogInformation("{Name}, {Age} | {Distance} | {Photos} photos",
-                LogMask.Name(profile.Name), profile.Age?.ToString() ?? "?",
-                profile.DistanceKm is { } km ? $"{km:F1} km" : profile.DistanceText ?? "? km",
-                profile.PhotoCount);
-            logger.LogInformation("{Mark} {Action} ({Reason})", decision.Like ? "V" : "X", decision.Like ? "Like" : "Pass", decision.Reason);
-        }
-
+        var decision = _filter.Evaluate(profile.ToFacts());
+        summary.Seen++;
+        if (decision.Like) summary.Likes++; else summary.Passes++;
+        LogProfile(profile);
+        logger.LogInformation("{Mark} would {Action} ({Reason})", decision.Like ? "V" : "X", decision.Like ? "like" : "pass", decision.Reason);
         return LogSummary(summary);
     }
+
+    private void LogProfile(BumbleProfile p) =>
+        logger.LogInformation("{Name}, {Age} | {City} | {Photos} photos{Verified}{Bio}",
+            LogMask.Name(p.Name), p.Age?.ToString() ?? "?", p.City ?? "?", p.PhotoCount,
+            p.Verified ? " | verified" : "", p.Bio is null ? "" : " | bio");
 
     private BumbleSummary LogSummary(BumbleSummary summary)
     {

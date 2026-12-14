@@ -4,20 +4,22 @@ namespace MagicMatch.Bumble;
 
 public sealed class BumbleOptions
 {
-    /// <summary>Value of the <c>session</c> cookie from bumble.com (DevTools → Application → Cookies).</summary>
-    public string? Session { get; init; }
+    /// <summary>adb executable (BUMBLE_ADB), and the device serial when more than one is attached (BUMBLE_DEVICE).</summary>
+    public string Adb { get; init; } = "adb";
+    public string? Device { get; init; }
 
-    public bool IsProduction { get; init; }
+    /// <summary>Where a screenshot is saved when a run stops on something unexpected (BUMBLE_SCREENSHOT_DIR).</summary>
+    public string? ScreenshotDir { get; init; }
+
     public bool DryRun { get; init; }
-    public bool Headless { get; init; } = true;
 
     /// <summary>BUMBLE_* criteria; anything not set falls back to the TINDER_* value, so one set of filters drives both bots.</summary>
     public ProfileCriteria Criteria { get; init; } = new();
 
-    public int MaxLikesPerExecution { get; init; } = 20;
-    public int MaxProfilesPerExecution { get; init; } = 40;
-    public DelayRange VoteDelayMs { get; init; } = new(8000, 20000);
-    public int VoteTimeoutMs { get; init; } = 10000;
+    /// <summary>0 = no cap (reading each card already paces the run).</summary>
+    public int MaxLikesPerExecution { get; init; }
+    public int MaxProfilesPerExecution { get; init; } = 20;
+    public DelayRange VoteDelayMs { get; init; } = new(2000, 6000);
 
     public static BumbleOptions FromEnvironment() => FromLookup(Environment.GetEnvironmentVariable);
 
@@ -29,24 +31,16 @@ public sealed class BumbleOptions
 
         return new BumbleOptions
         {
-            Session = env.Str("BUMBLE_SESSION"),
-            IsProduction = env.Raw("ENVIRONMENT") == "production",
+            Adb = env.Str("BUMBLE_ADB") ?? defaults.Adb,
+            Device = env.Str("BUMBLE_DEVICE"),
+            ScreenshotDir = env.Str("BUMBLE_SCREENSHOT_DIR"),
             DryRun = env.Bool("BUMBLE_DRY_RUN"),
-            Headless = env.BoolDefaultTrue("BUMBLE_HEADLESS"),
             Criteria = ProfileCriteria.FromEnv(env, "BUMBLE", tinderCriteria),
             MaxLikesPerExecution = Math.Max(0, env.Int("BUMBLE_MAX_LIKES_PER_EXECUTION", defaults.MaxLikesPerExecution)),
             MaxProfilesPerExecution = Math.Max(1, env.Int("BUMBLE_MAX_PROFILES_PER_EXECUTION", defaults.MaxProfilesPerExecution)),
             VoteDelayMs = env.Range("BUMBLE_DELAY_VOTES", "MS", defaults.VoteDelayMs),
-            VoteTimeoutMs = Math.Max(2000, env.Int("BUMBLE_VOTE_TIMEOUT_MS", defaults.VoteTimeoutMs)),
         };
     }
 
-    public IReadOnlyList<string> Validate()
-    {
-        var errors = new List<string>();
-        if (string.IsNullOrWhiteSpace(Session))
-            errors.Add("BUMBLE_SESSION is not set. Copy the 'session' cookie from bumble.com (DevTools → Application → Cookies).");
-        errors.AddRange(Criteria.Validate("BUMBLE"));
-        return errors;
-    }
+    public IReadOnlyList<string> Validate() => Criteria.Validate("BUMBLE").ToList();
 }
