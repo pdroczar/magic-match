@@ -1,7 +1,8 @@
 #!/bin/bash
 # One Bumble pass on the local Android emulator. launchd runs this every 20 minutes (see bumble-install.sh).
 #
-# Config: ~/.config/magic-match/bumble.env (KEY=value lines; BUMBLE_* filters, schedule switch, active hours).
+# Config: ~/.config/magic-match/bumble.env (KEY=value lines; BUMBLE_* filters, schedule switch, active hours,
+# BUMBLE_LOCATION=lat,lon for the emulator's GPS).
 # Outside BUMBLE_ACTIVE_HOURS it does nothing (and stops the emulator it started, to save battery).
 set -uo pipefail
 
@@ -62,6 +63,13 @@ if ! "$ADB" get-state >/dev/null 2>&1; then
   sleep 10
 fi
 "$ADB" shell "svc power stayon true; input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard" >/dev/null 2>&1
+
+# GPS: a fresh emulator sits in Mountain View, California, and Bumble moves the account there. Pin it every run.
+if [ -z "${BUMBLE_LOCATION:-}" ]; then
+  echo "BUMBLE_LOCATION is not set (lat,lon, e.g. 25.7617,-80.1918): not running, or Bumble would use the emulator's default California location."
+  exit 1
+fi
+"$ADB" emu geo fix "${BUMBLE_LOCATION#*,}" "${BUMBLE_LOCATION%,*}" >/dev/null || { echo "Could not set the emulator location."; exit 1; }
 
 # Build once, and again whenever the sources changed (e.g. after a git pull).
 DLL="$REPO/MagicMatch.Bumble/bin/Release/net10.0/MagicMatch.Bumble.dll"
