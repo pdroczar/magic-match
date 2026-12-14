@@ -111,6 +111,7 @@ Log: `~/Library/Logs/magic-match/bumble.log`. The Mac must be awake (launchd ski
 | --- | --- | --- |
 | `BUMBLE_SCHEDULE_ENABLED` | – | `true` lets the scheduled runs work (on/off switch) |
 | `BUMBLE_ACTIVE_HOURS` / `BUMBLE_TIMEZONE` | – / `America/New_York` | Window like `8-1` (wraps midnight); outside it runs are idle |
+| `BUMBLE_LOCATION` | – (required) | Emulator GPS as `lat,lon`, set before every run. A fresh emulator sits in Mountain View, CA, and Bumble moves the account there |
 | `BUMBLE_DRY_RUN` | `false` | Read and evaluate the top card without voting |
 | `BUMBLE_MAX_LIKES_PER_EXECUTION` | `0` | Like cap per run (0 = none) |
 | `BUMBLE_MAX_PROFILES_PER_EXECUTION` | `20` | Cards per run (~50 s each) |
