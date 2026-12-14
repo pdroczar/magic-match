@@ -48,7 +48,7 @@ def summary(run_id: int) -> dict:
     if m := re.search(r"\[MATCHES\] Messages (?:sent|that would be sent): (\d+)", log):
         out["messages"] = int(m[1])
     out["dry"] = "DRY RUN" in log
-    out["skipped"] = "skipping." in log or "Runs started since" in log and "[RECS]" not in log
+    out["skipped"] = "skipping." in log or "idle tick" in log or "Runs started since" in log and "[RECS]" not in log
     if m := re.search(r"(401 Unauthorized|403 Forbidden)[^\n]*", log):
         out["error"] = m[1]
     return out
