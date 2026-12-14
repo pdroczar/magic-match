@@ -2,19 +2,24 @@ name: Run Magic Match (Tinder)
 
 on:
   # Triggers, all gated by the TINDER_SCHEDULE_ENABLED variable:
-  # - main: every successful run dispatches the next one, BOT_MIN_GAP_MINUTES + 1
-  #   minutes after it started (see the last step);
-  # - fallback: this GitHub cron (every 5 min), which skips itself when any run
-  #   started in the last BOT_MIN_GAP_MINUTES minutes (default 4), and restarts the
-  #   chain after a failure or each morning.
+  # - main: every successful run dispatches the next one (chained=true),
+  #   BOT_MIN_GAP_MINUTES + 1 minutes after it started (see the last step);
+  # - fallback: this GitHub cron (every 5 min, but GitHub fires it rarely), which skips
+  #   itself when any run started in the last BOT_MIN_GAP_MINUTES minutes (default 4)
+  #   and restarts the chain after a failure.
   # Optional BOT_ACTIVE_HOURS ("8-1" = 08:00 to 01:00, in BOT_TIMEZONE, default
-  # America/New_York): outside it the cron skips and the chain stops.
+  # America/New_York): outside it runs do not swipe, but the chain keeps ticking
+  # idle so it is already alive when the window opens (GitHub cron is not reliable).
   schedule:
     - cron: "*/5 * * * *"
   workflow_dispatch:
     inputs:
       dry_run:
         description: "Dry run: read recs and matches, but send no like, pass or message"
+        type: boolean
+        default: false
+      chained:
+        description: "Started by the previous run (internal)"
         type: boolean
         default: false
 
@@ -37,9 +42,9 @@ jobs:
         id: start
         run: echo "epoch=$(date +%s)" >> "$GITHUB_OUTPUT"
 
-      - name: Skip if switched off or a run started too recently (cron fallback only)
+      - name: Skip if switched off, outside active hours, or (cron) a run started too recently
         id: guard
-        if: github.event_name == 'schedule'
+        if: github.event_name == 'schedule' || inputs.chained
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -56,8 +61,10 @@ jobs:
             else [ "$h" -ge "$from" ] || [ "$h" -lt "$to" ]; fi
           }
           if ! in_window "$(date +%s)"; then
-            echo "Outside BOT_ACTIVE_HOURS (${{ vars.BOT_ACTIVE_HOURS }}): skipping."; echo "skip=true" >> "$GITHUB_OUTPUT"; exit 0
+            echo "Outside BOT_ACTIVE_HOURS (${{ vars.BOT_ACTIVE_HOURS }}): idle tick, no swiping."
+            echo "skip=true" >> "$GITHUB_OUTPUT"; echo "idle=true" >> "$GITHUB_OUTPUT"; exit 0
           fi
+          if [ "${{ github.event_name }}" != "schedule" ]; then exit 0; fi
           gap="${{ vars.BOT_MIN_GAP_MINUTES }}"; gap="${gap:-4}"
           since=$(date -u -d "$gap minutes ago" +%Y-%m-%dT%H:%M:%SZ)
           recent=$(gh run list -R "$GITHUB_REPOSITORY" -w build.yml -L 20 --json databaseId,createdAt \
@@ -120,9 +127,10 @@ jobs:
 
       # The main loop: every successful run starts the next one, (BOT_MIN_GAP_MINUTES + 1)
       # minutes after it began. workflow_dispatch from GITHUB_TOKEN is allowed to start runs.
+      # Outside BOT_ACTIVE_HOURS the runs are idle ticks that only keep the chain alive.
       # A failed run (401, 403, ...) breaks the chain on purpose; cron or a manual run restarts it.
       - name: Chain the next run
-        if: success() && steps.guard.outputs.skip != 'true' && inputs.dry_run != true
+        if: success() && inputs.dry_run != true && (steps.guard.outputs.skip != 'true' || steps.guard.outputs.idle == 'true')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -133,17 +141,6 @@ jobs:
           interval=$(( (gap + 1) * 60 ))
           elapsed=$(( $(date +%s) - ${{ steps.start.outputs.epoch }} ))
           wait=$(( interval - elapsed ))
-          in_window() {  # $1 = epoch seconds; true when inside BOT_ACTIVE_HOURS (or none set)
-            hours="${{ vars.BOT_ACTIVE_HOURS }}"; [ -z "$hours" ] && return 0
-            tz="${{ vars.BOT_TIMEZONE }}"; tz="${tz:-America/New_York}"
-            from=$((10#${hours%-*})); to=$((10#${hours#*-}))
-            h=$((10#$(TZ="$tz" date -d "@$1" +%H)))
-            if [ "$from" -le "$to" ]; then [ "$h" -ge "$from" ] && [ "$h" -lt "$to" ]
-            else [ "$h" -ge "$from" ] || [ "$h" -lt "$to" ]; fi
-          }
-          if ! in_window "$(( $(date +%s) + (wait > 0 ? wait : 0) ))"; then
-            echo "Next start would be outside BOT_ACTIVE_HOURS (${{ vars.BOT_ACTIVE_HOURS }}): stopping the chain; the cron restarts it."; exit 0
-          fi
           if [ "$wait" -gt 0 ]; then echo "Waiting ${wait}s so runs start every $((gap + 1)) min"; sleep "$wait"; fi
-          gh workflow run build.yml -R "$GITHUB_REPOSITORY" --ref main
+          gh workflow run build.yml -R "$GITHUB_REPOSITORY" --ref main -f chained=true
           echo "Next run dispatched."

@@ -21,7 +21,7 @@ It runs on GitHub Actions (`ENVIRONMENT=production`, one pass per run) or locall
 Triggers, around the clock, all only while the variable `TINDER_SCHEDULE_ENABLED` is `true`:
 - chain: every successful run dispatches the next one, `BOT_MIN_GAP_MINUTES + 1` minutes after it started (a failed run breaks the chain on purpose);
 - fallback: GitHub cron every 5 minutes, which skips itself if any run started in the last `BOT_MIN_GAP_MINUTES` minutes (default 4; `9` gives a run every ~10 minutes), so the volume never doubles. It also restarts the chain after a failure and each morning;
-- active hours (optional): `BOT_ACTIVE_HOURS` such as `8-1` (08:00 to 01:00) in `BOT_TIMEZONE` (default `America/New_York`). Outside it the cron skips and the chain stops.
+- active hours (optional): `BOT_ACTIVE_HOURS` such as `8-1` (08:00 to 01:00) in `BOT_TIMEZONE` (default `America/New_York`). Outside it runs don't swipe, but the chain keeps ticking idle so it is alive when the window opens (GitHub cron fires too rarely to restart it).
 
 > Automated swiping is against Tinder's Terms of Use and can get the account banned. Keep the delays human-like, cap likes per run, and stop if Tinder shows a challenge.
 
