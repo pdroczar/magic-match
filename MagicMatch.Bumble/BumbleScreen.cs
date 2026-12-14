@@ -63,6 +63,9 @@ public sealed class BumbleScreen
     /// <summary>The "People" tab in the bottom bar, when visible.</summary>
     public Bounds? PeopleTab { get; private init; }
 
+    /// <summary>An "X" close button (content description "Close"), as on full-screen feature intros, when there is one.</summary>
+    public Bounds? CloseButton { get; private init; }
+
     public static BumbleScreen Parse(string xml)
     {
         var root = XDocument.Parse(xml).Root ?? throw new FormatException("Empty UI dump.");
@@ -96,6 +99,7 @@ public sealed class BumbleScreen
 
         var tabBar = nodes.FirstOrDefault(n => Id(n) == "mainApp_navigationTabBar");
         var people = tabBar?.Descendants("node").FirstOrDefault(n => Attr(n, "content-desc") == "People");
+        var close = nodes.FirstOrDefault(n => Attr(n, "content-desc") == "Close");
 
         return new BumbleScreen
         {
@@ -105,6 +109,7 @@ public sealed class BumbleScreen
             Dialog = dialog,
             Texts = nodes.Select(TextOf).Where(t => t.Length > 0).ToList(),
             PeopleTab = people is null ? null : Bounds.Parse(Attr(people, "bounds")),
+            CloseButton = close is null ? null : Bounds.Parse(Attr(close, "bounds")),
         };
     }
 

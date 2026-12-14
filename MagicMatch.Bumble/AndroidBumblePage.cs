@@ -19,7 +19,7 @@ public sealed class AndroidBumblePage(
     private const int ExpectedShift = 585;
     private const int MaxFramesPerCard = 30;
     private const int EmptyDeckChecks = 3;
-    private const int MaxRestartsPerRun = 1;
+    private const int MaxRestartsPerRun = 3;
 
     private readonly Func<TimeSpan, CancellationToken, Task> _delay = delay ?? Task.Delay;
     private int _restarts;
@@ -46,6 +46,9 @@ public sealed class AndroidBumblePage(
 
             if (screen.OnDeck && screen.Dialog is null)
                 return;
+
+            if (await ClearAsync(screen, afterVote: false, ct) is not null)
+                continue;
 
             if (screen.Dialog is null && screen.PeopleTab is { } tab)
             {
@@ -114,8 +117,8 @@ public sealed class AndroidBumblePage(
 
     /// <summary>
     /// An empty deck is not always the end: the app sometimes hangs on its loading logo with no cards (and no
-    /// filter button) until it is reopened. So wait a moment for cards, then restart the app once per run and
-    /// look again before calling the deck empty.
+    /// filter button) until it is reopened. So wait a moment for cards, then restart the app (a few times per run at most)
+    /// and look again before calling the deck empty.
     /// </summary>
     private async Task<BumbleScreen> WaitForCardsAsync(BumbleScreen screen, CancellationToken ct)
     {
@@ -200,6 +203,16 @@ public sealed class AndroidBumblePage(
             Matches++;
             logger.LogInformation("[BUMBLE] It's a match!");
             await device.BackAsync(ct);
+            await _delay(TimeSpan.FromMilliseconds(1500), ct);
+            return BumbleScreen.Parse(await device.DumpAsync(ct));
+        }
+
+        // A full-screen feature intro or promo over the deck ("Like them? Say it with a reaction"): close it with
+        // its X. Only the X: never "Get started", "Upgrade" or anything else it offers.
+        if (!screen.OnDeck && screen.Dialog is null && screen.CloseButton is { } close)
+        {
+            logger.LogInformation("[BUMBLE] Closing \"{Title}\".", screen.Texts.FirstOrDefault() ?? "a screen over the deck");
+            await device.TapAsync(close.CenterX, close.CenterY, ct);
             await _delay(TimeSpan.FromMilliseconds(1500), ct);
             return BumbleScreen.Parse(await device.DumpAsync(ct));
         }
