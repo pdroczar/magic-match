@@ -18,8 +18,11 @@ public sealed class AndroidBumblePage(
     private const int ScrollPixels = 600;
     private const int ExpectedShift = 585;
     private const int MaxFramesPerCard = 30;
+    private const int EmptyDeckChecks = 3;
+    private const int MaxRestartsPerRun = 1;
 
     private readonly Func<TimeSpan, CancellationToken, Task> _delay = delay ?? Task.Delay;
+    private int _restarts;
     private CardReading? _reading;
     private BumbleProfile? _current;
 
@@ -60,6 +63,8 @@ public sealed class AndroidBumblePage(
     public async Task<BumbleProfile?> CurrentAsync(CancellationToken ct)
     {
         var screen = await ReadAsync(ct);
+        if (screen.Slots.Count == 0)
+            screen = await WaitForCardsAsync(screen, ct);
         if (screen.Slots.Count == 0)
             return null;
 
@@ -105,6 +110,33 @@ public sealed class AndroidBumblePage(
         _reading = reading;
         _current = reading.ToProfile();
         return _current;
+    }
+
+    /// <summary>
+    /// An empty deck is not always the end: the app sometimes hangs on its loading logo with no cards (and no
+    /// filter button) until it is reopened. So wait a moment for cards, then restart the app once per run and
+    /// look again before calling the deck empty.
+    /// </summary>
+    private async Task<BumbleScreen> WaitForCardsAsync(BumbleScreen screen, CancellationToken ct)
+    {
+        while (true)
+        {
+            for (var i = 0; i < EmptyDeckChecks && screen.Slots.Count == 0; i++)
+            {
+                await _delay(TimeSpan.FromSeconds(3), ct);
+                screen = await ReadAsync(ct);
+            }
+
+            if (screen.Slots.Count > 0 || _restarts >= MaxRestartsPerRun)
+                return screen;
+
+            _restarts++;
+            logger.LogInformation("[BUMBLE] The deck looks empty: restarting the app in case it is stuck loading.");
+            await device.ShellAsync($"am force-stop {BumbleScreen.Package}", ct);
+            await _delay(TimeSpan.FromSeconds(2), ct);
+            await OpenAsync(ct);
+            screen = await ReadAsync(ct);
+        }
     }
 
     /// <summary>The main photo's description ("Ana’s main photo"), which tells the two cards apart.</summary>
