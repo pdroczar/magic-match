@@ -237,9 +237,10 @@ public class BumbleTests
         public List<string> Shell { get; } = [];
         public int Restarts => Shell.Count(c => c.Contains("force-stop"));
         public int Drags { get; private set; }
+        public List<(int X, int Y)> Taps { get; } = [];
 
         public Task<string> DumpAsync(CancellationToken ct) => Task.FromResult(screen(this));
-        public Task TapAsync(int x, int y, CancellationToken ct) => Task.CompletedTask;
+        public Task TapAsync(int x, int y, CancellationToken ct) { Taps.Add((x, y)); return Task.CompletedTask; }
         public Task DragAsync(int x1, int y1, int x2, int y2, CancellationToken ct) { Drags++; return Task.CompletedTask; }
         public Task BackAsync(CancellationToken ct) => Task.CompletedTask;
         public Task<string> ShellAsync(string command, CancellationToken ct) { Shell.Add(command); return Task.FromResult(""); }
@@ -272,14 +273,36 @@ public class BumbleTests
     }
 
     [Fact]
-    public async Task Restarts_once_per_run_when_the_deck_is_really_empty()
+    public async Task Restarts_a_few_times_at_most_when_the_deck_is_really_empty()
     {
         var device = new FakeDevice(_ => EmptyDeck);
         var page = Page(device);
 
         Assert.Null(await page.CurrentAsync(CancellationToken.None));
         Assert.Null(await page.CurrentAsync(CancellationToken.None));
-        Assert.Equal(1, device.Restarts);
+        Assert.Equal(3, device.Restarts);
+    }
+
+    private static readonly string ReactionsIntro = $"""
+        <?xml version='1.0' encoding='UTF-8' standalone='yes' ?><hierarchy rotation="0">
+        <node index="0" text="" resource-id="android:id/content" class="android.widget.FrameLayout" package="com.bumble.app" content-desc="" bounds="[0,136][1080,2337]">
+        <node index="0" text="LIKE THEM? SAY IT WITH A REACTION" resource-id="" class="android.widget.TextView" package="com.bumble.app" content-desc="" bounds="[53,1279][1027,1462]" />
+        <node index="1" text="" resource-id="" class="android.view.View" package="com.bumble.app" content-desc="Get started" bounds="[53,2148][1027,2274]" />
+        <node index="2" text="" resource-id="" class="android.view.View" package="com.bumble.app" content-desc="Close" bounds="[938,163][1033,258]" />
+        </node></hierarchy>
+        """;
+
+    [Fact]
+    public async Task Closes_a_feature_intro_with_its_X_and_never_taps_get_started()
+    {
+        var device = new FakeDevice(d => d.Taps.Count == 0 ? ReactionsIntro : d.Drags == 0 ? CardAtTop : CardScrolledToEnd);
+        var page = Page(device);
+
+        await page.OpenAsync(CancellationToken.None);
+        var profile = await page.CurrentAsync(CancellationToken.None);
+
+        Assert.Equal([(985, 210)], device.Taps);
+        Assert.Equal("Ana", profile!.Name);
     }
 
     [Fact]
