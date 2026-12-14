@@ -238,11 +238,12 @@ public class BumbleTests
         public int Restarts => Shell.Count(c => c.Contains("force-stop"));
         public int Drags { get; private set; }
         public List<(int X, int Y)> Taps { get; } = [];
+        public int Backs { get; private set; }
 
         public Task<string> DumpAsync(CancellationToken ct) => Task.FromResult(screen(this));
         public Task TapAsync(int x, int y, CancellationToken ct) { Taps.Add((x, y)); return Task.CompletedTask; }
         public Task DragAsync(int x1, int y1, int x2, int y2, CancellationToken ct) { Drags++; return Task.CompletedTask; }
-        public Task BackAsync(CancellationToken ct) => Task.CompletedTask;
+        public Task BackAsync(CancellationToken ct) { Backs++; return Task.CompletedTask; }
         public Task<string> ShellAsync(string command, CancellationToken ct) { Shell.Add(command); return Task.FromResult(""); }
         public Task ScreenshotAsync(string path, CancellationToken ct) => Task.CompletedTask;
     }
@@ -312,5 +313,31 @@ public class BumbleTests
 
         Assert.NotNull(await Page(device).CurrentAsync(CancellationToken.None));
         Assert.Equal(0, device.Restarts);
+    }
+
+    [Fact]
+    public async Task Presses_back_when_a_hidden_screen_keeps_the_card_from_scrolling()
+    {
+        // The dump shows the card, but drags do nothing until Back closes what covers it.
+        var dragsBeforeBack = 0;
+        var device = new FakeDevice(d =>
+        {
+            if (d.Backs == 0) { dragsBeforeBack = d.Drags; return CardAtTop; }
+            return d.Drags == dragsBeforeBack ? CardAtTop : CardScrolledToEnd;
+        });
+
+        var profile = await Page(device).CurrentAsync(CancellationToken.None);
+
+        Assert.Equal(1, device.Backs);
+        Assert.Equal("Ana", profile!.Name);
+    }
+
+    [Fact]
+    public async Task Stops_when_the_card_still_does_not_scroll_after_two_backs()
+    {
+        var device = new FakeDevice(_ => CardAtTop);
+
+        await Assert.ThrowsAsync<BumbleStopException>(() => Page(device).CurrentAsync(CancellationToken.None));
+        Assert.Equal(2, device.Backs);
     }
 }
