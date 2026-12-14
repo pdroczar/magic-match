@@ -20,9 +20,11 @@ public sealed class AndroidBumblePage(
     private const int MaxFramesPerCard = 30;
     private const int EmptyDeckChecks = 3;
     private const int MaxRestartsPerRun = 3;
+    private const int MaxBlindBacksPerCard = 2;
 
     private readonly Func<TimeSpan, CancellationToken, Task> _delay = delay ?? Task.Delay;
     private int _restarts;
+    private int _blindBacks;
     private CardReading? _reading;
     private BumbleProfile? _current;
 
@@ -91,6 +93,17 @@ public sealed class AndroidBumblePage(
             await ScrollAsync(first.Slots[0].List, up: true, ct);
             screen = await ReadAsync(ct);
             var moved = screen.Slots.Where(s => !s.AtTop).ToList();
+            if (moved.Count == 0 && reading.Frames == 0 && _blindBacks < MaxBlindBacksPerCard)
+            {
+                // Nothing moved: some feature intros ("Stand out before you match, with Compliments") cover the deck
+                // without showing up in the dump, which still shows the cards beneath. Back closes them.
+                _blindBacks++;
+                logger.LogInformation("[BUMBLE] The card did not scroll: pressing Back in case a screen is covering it.");
+                await device.BackAsync(ct);
+                await _delay(TimeSpan.FromMilliseconds(1500), ct);
+                await OpenAsync(ct);
+                return await CurrentAsync(ct);
+            }
             if (moved.Count != 1)
                 await StopAsync($"Could not tell which card is on top ({moved.Count} cards scrolled).", ct);
             var top = moved[0];
@@ -110,6 +123,7 @@ public sealed class AndroidBumblePage(
             stuck = reading.Offset == offset ? stuck + 1 : 0;
         }
 
+        _blindBacks = 0;
         _reading = reading;
         _current = reading.ToProfile();
         return _current;
