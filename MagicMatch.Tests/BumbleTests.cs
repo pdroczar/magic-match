@@ -229,4 +229,65 @@ public class BumbleTests
         Assert.Equal(1, summary.Seen);
         Assert.Equal(1, summary.Passes);
     }
+
+    // ---- The Android page against a fake device ----
+
+    private sealed class FakeDevice(Func<FakeDevice, string> screen) : IDevice
+    {
+        public List<string> Shell { get; } = [];
+        public int Restarts => Shell.Count(c => c.Contains("force-stop"));
+        public int Drags { get; private set; }
+
+        public Task<string> DumpAsync(CancellationToken ct) => Task.FromResult(screen(this));
+        public Task TapAsync(int x, int y, CancellationToken ct) => Task.CompletedTask;
+        public Task DragAsync(int x1, int y1, int x2, int y2, CancellationToken ct) { Drags++; return Task.CompletedTask; }
+        public Task BackAsync(CancellationToken ct) => Task.CompletedTask;
+        public Task<string> ShellAsync(string command, CancellationToken ct) { Shell.Add(command); return Task.FromResult(""); }
+        public Task ScreenshotAsync(string path, CancellationToken ct) => Task.CompletedTask;
+    }
+
+    private static readonly string EmptyDeck = Dump("");
+
+    private static readonly string CardAtTop = Dump(Slot(
+        new S("summaryContainer", ListTop, ListBottom, "desc:Ana’s main photo", "Ana, 29")));
+
+    private static readonly string CardScrolledToEnd = Dump(Slot(
+        new S("summaryContainer", ListTop, 1500, "desc:Ana’s main photo", "Ana, 29"),
+        new S("aboutContainer", 1542, 1700, "My location", "Miami"),
+        new S("votingContainer", 1742, 2100, "desc:Not for me", "desc:Like")));
+
+    private static AndroidBumblePage Page(IDevice device) =>
+        new(BumbleOptions.FromLookup(_ => null), device, NullLogger.Instance, (_, _) => Task.CompletedTask);
+
+    [Fact]
+    public async Task Restarts_the_app_when_the_deck_hangs_empty_and_reads_the_card_after()
+    {
+        var device = new FakeDevice(d => d.Restarts == 0 ? EmptyDeck : d.Drags == 0 ? CardAtTop : CardScrolledToEnd);
+
+        var profile = await Page(device).CurrentAsync(CancellationToken.None);
+
+        Assert.Equal(1, device.Restarts);
+        Assert.Equal("Ana", profile!.Name);
+        Assert.Equal("Miami", profile.City);
+    }
+
+    [Fact]
+    public async Task Restarts_once_per_run_when_the_deck_is_really_empty()
+    {
+        var device = new FakeDevice(_ => EmptyDeck);
+        var page = Page(device);
+
+        Assert.Null(await page.CurrentAsync(CancellationToken.None));
+        Assert.Null(await page.CurrentAsync(CancellationToken.None));
+        Assert.Equal(1, device.Restarts);
+    }
+
+    [Fact]
+    public async Task Does_not_restart_when_cards_are_on_screen()
+    {
+        var device = new FakeDevice(d => d.Drags == 0 ? CardAtTop : CardScrolledToEnd);
+
+        Assert.NotNull(await Page(device).CurrentAsync(CancellationToken.None));
+        Assert.Equal(0, device.Restarts);
+    }
 }
