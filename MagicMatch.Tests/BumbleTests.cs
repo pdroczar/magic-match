@@ -1,3 +1,4 @@
+using System.Security;
 using MagicMatch.Bumble;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -5,66 +6,120 @@ namespace MagicMatch.Tests;
 
 public class BumbleTests
 {
-    private const string Encounters = """
-        {"body":[{"message_type":81,"client_encounters":{"results":[
-          {"user":{"user_id":"b1","name":"Sofia","age":27,"distance_long":"3 miles away",
-                   "albums":[{"photos":[{},{},{}]},{"photos":[{}]}],
-                   "profile_fields":[{"id":"aboutme_text","display_value":"Beach and books"}]}},
-          {"user":{"user_id":"b2","name":"Laura","age":45,"distance_short":"12 km",
-                   "albums":[{"photos":[{},{},{}]}]}},
-          {"user":{"name":"no id"}}
-        ]}}]}
-        """;
+    // ---- uiautomator dumps (synthetic, shaped like the Bumble app's) ----
+
+    private const int ListTop = 304, ListBottom = 2162;
+
+    /// <summary>A section: resource id (short), top, bottom, then texts; "desc:" marks a content description.</summary>
+    private sealed record S(string Kind, int Top, int Bottom, params string[] Texts);
+
+    private static string Node(string? id, int top, int bottom, string inner = "", string text = "", string desc = "") =>
+        $"""<node index="0" text="{SecurityElement.Escape(text)}" resource-id="{(id is null ? "" : "com.bumble.app:id/" + id)}" class="android.view.View" package="com.bumble.app" content-desc="{SecurityElement.Escape(desc)}" bounds="[21,{top}][1059,{bottom}]">{inner}</node>""";
+
+    private static string Section(S s)
+    {
+        var inner = string.Concat(s.Texts.Select((t, i) => t.StartsWith("desc:")
+            ? Node(null, s.Top + i, s.Top + i + 1, desc: t[5..])
+            : Node(null, s.Top + i, s.Top + i + 1, text: t)));
+        return Node(s.Kind.Length == 0 ? null : "encountersGridItem_" + s.Kind, s.Top, s.Bottom, inner);
+    }
+
+    private static string Slot(params S[] sections) =>
+        Node(null, 283, 2183, Node("profile_root_container", ListTop, ListBottom,
+            Node("encountersGridProfile_list", ListTop, ListBottom, string.Concat(sections.Select(Section)))));
+
+    private static string Dump(string body, string extra = "") =>
+        $"""<?xml version='1.0' encoding='UTF-8' standalone='yes' ?><hierarchy rotation="0">{Node("encounters_root", 283, 2183, Node("encountersStackContainer", 283, 2183, body))}{extra}</hierarchy>""";
+
+    private static CardSlot Frame(params S[] sections) => BumbleScreen.Parse(Dump(Slot(sections))).Slots[0];
 
     [Fact]
-    public void Parses_encounters_into_profiles_in_deck_order()
+    public void Parses_the_deck_slots_sections_and_buttons()
     {
-        var profiles = BumbleProtocol.ParseEncounters(Encounters, out var keys);
+        var screen = BumbleScreen.Parse(Dump(
+            Slot(new S("summaryContainer", ListTop, ListBottom, "desc:Ana’s main photo", "desc:Photo verified", "Ana, 29")) +
+            Slot(new S("votingContainer", 1179, 1678, "desc:Not for me", "desc:Like"))));
 
-        Assert.Equal(["b1", "b2"], profiles.Select(p => p.Id));
-        var sofia = profiles[0];
-        Assert.Equal("Sofia", sofia.Name);
-        Assert.Equal(27, sofia.Age);
-        Assert.Equal(4, sofia.PhotoCount);
-        Assert.Equal("Beach and books", sofia.Bio);
-        Assert.Equal(4.8, sofia.DistanceKm!.Value, 1);
-        Assert.Equal(12, profiles[1].DistanceKm);
-        Assert.Contains("user_id", keys);
+        Assert.True(screen.OnDeck);
+        Assert.Equal(BumbleScreen.Package, screen.ForegroundPackage);
+        Assert.Equal(2, screen.Slots.Count);
+        Assert.True(screen.Slots[0].AtTop);
+        Assert.False(Frame(new S("summaryContainer", ListTop, 1675), new S("aboutContainer", 1717, 2067)).AtTop);
+        Assert.Equal(["Ana’s main photo", "Photo verified", "Ana, 29"], screen.Slots[0].Sections[0].Texts);
+        Assert.Equal(1179 + 1, screen.Slots[1].Section("votingContainer")!.Buttons["Like"].Top);
+        Assert.Null(screen.Dialog);
     }
 
     [Fact]
-    public void Unknown_shapes_parse_to_nothing_instead_of_throwing()
+    public void Parses_a_dialog()
     {
-        Assert.Empty(BumbleProtocol.ParseEncounters("""{"body":[{"something_else":{}}]}""", out _));
-        Assert.Empty(BumbleProtocol.ParseEncounters("""{"no_body":true}""", out _));
-    }
+        var dialog = """
+            <node index="0" text="Not interested?" resource-id="com.bumble.app:id/alertTitle" class="android.widget.TextView" package="com.bumble.app" content-desc="" bounds="[133,1069][947,1140]" />
+            <node index="1" text="Swiping a profile to the left means that you aren't interested." resource-id="android:id/message" class="android.widget.TextView" package="com.bumble.app" content-desc="" bounds="[70,1161][1010,1267]" />
+            <node index="2" text="CANCEL" resource-id="android:id/button2" class="android.widget.Button" package="com.bumble.app" content-desc="" bounds="[418,1298][620,1440]" />
+            <node index="3" text="NOT INTERESTED" resource-id="android:id/button1" class="android.widget.Button" package="com.bumble.app" content-desc="" bounds="[620,1298][978,1440]" />
+            """;
+        var screen = BumbleScreen.Parse(Dump("", dialog));
 
-    [Theory]
-    [InlineData("3 miles away", 4.83)]
-    [InlineData("12 km away", 12.0)]
-    [InlineData("1,5 km", 1.5)]
-    [InlineData("Less than a mile away", 1.61)]
-    [InlineData("Nearby", null)]
-    [InlineData(null, null)]
-    public void Parses_distance_text(string? text, double? km)
-    {
-        var parsed = BumbleProtocol.ParseDistanceKm(text);
-        if (km is null) Assert.Null(parsed);
-        else Assert.Equal(km.Value, parsed!.Value, 2);
+        Assert.Equal("Not interested?", screen.Dialog!.Title);
+        Assert.Equal(new Bounds(620, 1298, 978, 1440), screen.Dialog.Buttons["NOT INTERESTED"]);
+        Assert.Empty(screen.Slots);
     }
 
     [Fact]
-    public void Reads_the_vote_the_page_sent()
+    public void Estimates_the_scroll_from_edges_seen_in_both_frames()
     {
-        var like = BumbleProtocol.ParseVoteRequest(
-            """{"$gpb":"badoo.bma.BadooMessage","body":[{"message_type":80,"server_encounters_vote":{"person_id":"b1","vote":2,"vote_source":1}}]}""");
-        var pass = BumbleProtocol.ParseVoteRequest(
-            """{"body":[{"server_encounters_vote":{"person_id":"b2","vote":3}}]}""");
+        var before = Frame(new S("photoContainer", 304, 978), new S("", 978, 1020), new S("questionRoot", 1020, 1488), new S("", 1488, 1530), new S("photoContainer", 1530, 2162));
+        var after = Frame(new S("questionRoot", 441, 909), new S("", 909, 951), new S("photoContainer", 951, 2162));
 
-        Assert.Equal(new BumbleVote("b1", true), like);
-        Assert.Equal(new BumbleVote("b2", false), pass);
-        Assert.Null(BumbleProtocol.ParseVoteRequest("not json"));
-        Assert.Null(BumbleProtocol.ParseVoteRequest(null));
+        Assert.Equal(579, CardReading.EstimateShift(before, after));
+        Assert.Null(CardReading.EstimateShift(Frame(new S("photoContainer", 304, 2162)), Frame(new S("photoContainer", 304, 2162))));
+    }
+
+    [Fact]
+    public void Reads_a_card_across_frames_counting_each_photo_once()
+    {
+        // Content (absolute): summary 0-1858, spacer, bio 1900-2250, photo A 2292-3592, question 3634-4100, photo B 4142-5442, voting 5484-5983.
+        var reading = new CardReading();
+        int Y(int abs, int offset) => ListTop + abs - offset;
+        S At(string kind, int absTop, int absBottom, int offset, params string[] texts) =>
+            new(kind, Math.Max(ListTop, Y(absTop, offset)), Math.Min(ListBottom, Y(absBottom, offset)), texts);
+
+        var card = new (string Kind, int Top, int Bottom, string[] Texts)[]
+        {
+            ("summaryContainer", 0, 1858, ["desc:Ana’s main photo", "desc:Photo verified", "Ana, 29"]),
+            ("", 1858, 1900, []),
+            ("aboutContainer", 1900, 2250, ["desc:Profile card", "My bio", "Beach and books", "Note"]),
+            ("", 2250, 2292, []),
+            ("photoContainer", 2292, 3592, ["desc:Profile card", "Note"]),
+            ("", 3592, 3634, []),
+            ("questionRoot", 3634, 4100, ["desc:Profile card", "My ideal Sunday", "Brunch then the beach", "Note"]),
+            ("", 4100, 4142, []),
+            ("photoContainer", 4142, 5442, ["desc:Profile card", "Note"]),
+            ("", 5442, 5484, []),
+            ("aboutContainer", 5484, 5700, ["desc:Profile card", "My location", "Miami"]),
+            ("", 5700, 5742, []),
+            ("votingContainer", 5742, 6241, ["desc:Not for me", "desc:Like"]),
+        };
+
+        for (var offset = 0; ; offset = Math.Min(offset + 579, 6241 - 1858))
+        {
+            var frame = Frame(card
+                .Where(c => Y(c.Bottom, offset) > ListTop && Y(c.Top, offset) < ListBottom)
+                .Select(c => At(c.Kind, c.Top, c.Bottom, offset, c.Texts)).ToArray());
+            reading.Add(frame, 579);
+            Assert.Equal(offset, reading.Offset);
+            if (reading.ReachedEnd) break;
+        }
+
+        var p = reading.ToProfile();
+        Assert.Equal("Ana", p.Name);
+        Assert.Equal(29, p.Age);
+        Assert.Equal(3, p.PhotoCount);
+        Assert.Equal("Miami", p.City);
+        Assert.True(p.Verified);
+        Assert.Equal("Beach and books / My ideal Sunday / Brunch then the beach", p.Bio);
+        Assert.Equal(12, p.Id.Length);
     }
 
     [Fact]
@@ -72,7 +127,6 @@ public class BumbleTests
     {
         var env = new Dictionary<string, string?>
         {
-            ["BUMBLE_SESSION"] = "s",
             ["TINDER_MIN_AGE"] = "18",
             ["TINDER_MAX_AGE"] = "60",
             ["TINDER_BIO_EXCLUDE_KEYWORDS"] = "onlyfans",
@@ -83,12 +137,9 @@ public class BumbleTests
         Assert.Equal(18, options.Criteria.MinAge);
         Assert.Equal(40, options.Criteria.MaxAge);
         Assert.Equal(["onlyfans"], options.Criteria.BioExcludeKeywords);
+        Assert.Equal(0, options.MaxLikesPerExecution);
         Assert.Empty(options.Validate());
     }
-
-    [Fact]
-    public void Missing_session_is_a_config_error() =>
-        Assert.Contains(BumbleOptions.FromLookup(_ => null).Validate(), e => e.Contains("BUMBLE_SESSION"));
 
     // ---- Bot behavior against a fake page ----
 
@@ -98,33 +149,28 @@ public class BumbleTests
         public List<bool> Votes { get; } = [];
         public Func<bool, BumbleProfile, BumbleVote?> Respond { get; set; } = (like, p) => new BumbleVote(p.Id, like);
 
-        public IReadOnlyList<BumbleProfile> LoadedDeck => _deck;
-
         public Task<BumbleProfile?> CurrentAsync(CancellationToken ct) =>
             Task.FromResult(_deck.FirstOrDefault());
 
         public Task<BumbleVote?> VoteAsync(bool like, CancellationToken ct)
         {
             Votes.Add(like);
-            var current = _deck[0];
-            var vote = Respond(like, current);
+            var vote = Respond(like, _deck[0]);
             if (vote is not null) _deck.RemoveAt(0);
             return Task.FromResult(vote);
         }
     }
 
     private static BumbleProfile P(string id, int age = 28, int photos = 4) =>
-        new(id, "Name" + id, age, 3, "2 miles away", photos, "hi");
+        new(id, "Name" + id, age, "Miami", photos, "hi", true);
 
     private static BumbleBot Bot(IBumblePage page, Action<Dictionary<string, string?>>? configure = null)
     {
         var env = new Dictionary<string, string?>
         {
-            ["BUMBLE_SESSION"] = "s",
             ["BUMBLE_MIN_AGE"] = "20",
             ["BUMBLE_MAX_AGE"] = "40",
             ["BUMBLE_MIN_PHOTOS"] = "2",
-            ["BUMBLE_MAX_DISTANCE_KM"] = "30",
         };
         configure?.Invoke(env);
         var options = BumbleOptions.FromLookup(k => env.GetValueOrDefault(k));
@@ -144,7 +190,7 @@ public class BumbleTests
     }
 
     [Fact]
-    public async Task Stops_at_the_like_cap()
+    public async Task Stops_at_the_like_cap_when_one_is_set()
     {
         var page = new FakePage(P("1"), P("2"), P("3"));
 
@@ -173,15 +219,14 @@ public class BumbleTests
     }
 
     [Fact]
-    public async Task Dry_run_evaluates_the_loaded_deck_without_voting()
+    public async Task Dry_run_reads_the_top_card_without_voting()
     {
-        var page = new FakePage(P("1"), P("2", age: 55), P("3", photos: 1));
+        var page = new FakePage(P("1", photos: 1), P("2"));
 
         var summary = await Bot(page, e => e["BUMBLE_DRY_RUN"] = "true").RunAsync();
 
         Assert.Empty(page.Votes);
-        Assert.Equal(3, summary.Seen);
-        Assert.Equal(1, summary.Likes);
-        Assert.Equal(2, summary.Passes);
+        Assert.Equal(1, summary.Seen);
+        Assert.Equal(1, summary.Passes);
     }
 }

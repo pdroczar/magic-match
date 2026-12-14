@@ -21,19 +21,21 @@ if (configErrors.Count > 0)
     return 2;
 }
 
-using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(25));
+using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(18));
 Console.CancelKeyPress += (_, e) =>
 {
     e.Cancel = true;
     cts.Cancel();
 };
 
-await using var page = new PlaywrightBumblePage(options, logger);
+var page = new AndroidBumblePage(options, new Adb(options.Adb, options.Device), logger);
 
 try
 {
     await page.OpenAsync(cts.Token);
     await new BumbleBot(options, page, logger).RunAsync(cts.Token);
+    if (page.Matches > 0)
+        logger.LogInformation("[BUMBLE] New matches this run: {Matches}", page.Matches);
     return 0;
 }
 catch (BumbleStopException ex)
