@@ -1,6 +1,9 @@
 using System.Diagnostics;
 
-namespace MagicMatch.Bumble;
+namespace MagicMatch.Android;
+
+/// <summary>Stops a run on something the bot must not get past on its own (the reason says what, with a screenshot path when there is one).</summary>
+public class DeviceStopException(string message) : Exception(message);
 
 /// <summary>The Android device (emulator), driven through adb: screen dumps, taps and drags. Nothing else.</summary>
 public interface IDevice
@@ -31,7 +34,7 @@ public sealed class Adb(string executable, string? serial) : IDevice
             if (start >= 0 && end > start)
                 return output[start..(end + "</hierarchy>".Length)];
             if (attempt >= 4)
-                throw new BumbleStopException($"Could not read the screen (uiautomator): {output.Trim()}");
+                throw new DeviceStopException($"Could not read the screen (uiautomator): {output.Trim()}");
             await Task.Delay(800, ct);
         }
     }
@@ -74,12 +77,12 @@ public sealed class Adb(string executable, string? serial) : IDevice
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
             process.Kill(entireProcessTree: true);
-            throw new BumbleStopException($"adb did not answer in {CommandTimeout.TotalSeconds:F0}s ({string.Join(' ', args)}).");
+            throw new DeviceStopException($"adb did not answer in {CommandTimeout.TotalSeconds:F0}s ({string.Join(' ', args)}).");
         }
 
         var output = await stdout;
         if (process.ExitCode != 0)
-            throw new BumbleStopException($"adb failed ({string.Join(' ', args)}): {(await stderr).Trim()} {output.Trim()}".Trim());
+            throw new DeviceStopException($"adb failed ({string.Join(' ', args)}): {(await stderr).Trim()} {output.Trim()}".Trim());
         return output;
     }
 
@@ -97,6 +100,6 @@ public sealed class Adb(string executable, string? serial) : IDevice
             info.ArgumentList.Add(serial);
         }
         foreach (var a in args) info.ArgumentList.Add(a);
-        return Process.Start(info) ?? throw new BumbleStopException($"Could not start {executable}.");
+        return Process.Start(info) ?? throw new DeviceStopException($"Could not start {executable}.");
     }
 }

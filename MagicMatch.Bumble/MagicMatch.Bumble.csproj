@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\MagicMatch.Core\MagicMatch.Core.csproj" />
+    <ProjectReference Include="..\MagicMatch.Android\MagicMatch.Android.csproj" />
   </ItemGroup>
 
   <ItemGroup>
@@ -14,5 +15,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
   </PropertyGroup>
+
+  <ItemGroup>
+    <Using Include="MagicMatch.Android" />
+  </ItemGroup>
 
 </Project>

@@ -11,6 +11,10 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MagicMatch.Core", "MagicMat
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MagicMatch.Bumble", "MagicMatch.Bumble\MagicMatch.Bumble.csproj", "{0CC3AC57-9E8B-4169-A13E-A785F85DFD4C}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MagicMatch.Android", "MagicMatch.Android\MagicMatch.Android.csproj", "{7312830A-5144-4D10-99A6-4C75CCE876BA}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MagicMatch.Hinge", "MagicMatch.Hinge\MagicMatch.Hinge.csproj", "{9AB318AA-50CE-410A-8057-707666AFAA94}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -69,6 +73,30 @@ Global
 		{0CC3AC57-9E8B-4169-A13E-A785F85DFD4C}.Release|x64.Build.0 = Release|Any CPU
 		{0CC3AC57-9E8B-4169-A13E-A785F85DFD4C}.Release|x86.ActiveCfg = Release|Any CPU
 		{0CC3AC57-9E8B-4169-A13E-A785F85DFD4C}.Release|x86.Build.0 = Release|Any CPU
+		{7312830A-5144-4D10-99A6-4C75CCE876BA}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{7312830A-5144-4D10-99A6-4C75CCE876BA}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{7312830A-5144-4D10-99A6-4C75CCE876BA}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{7312830A-5144-4D10-99A6-4C75CCE876BA}.Debug|x64.Build.0 = Debug|Any CPU
+		{7312830A-5144-4D10-99A6-4C75CCE876BA}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{7312830A-5144-4D10-99A6-4C75CCE876BA}.Debug|x86.Build.0 = Debug|Any CPU
+		{7312830A-5144-4D10-99A6-4C75CCE876BA}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{7312830A-5144-4D10-99A6-4C75CCE876BA}.Release|Any CPU.Build.0 = Release|Any CPU
+		{7312830A-5144-4D10-99A6-4C75CCE876BA}.Release|x64.ActiveCfg = Release|Any CPU
+		{7312830A-5144-4D10-99A6-4C75CCE876BA}.Release|x64.Build.0 = Release|Any CPU
+		{7312830A-5144-4D10-99A6-4C75CCE876BA}.Release|x86.ActiveCfg = Release|Any CPU
+		{7312830A-5144-4D10-99A6-4C75CCE876BA}.Release|x86.Build.0 = Release|Any CPU
+		{9AB318AA-50CE-410A-8057-707666AFAA94}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{9AB318AA-50CE-410A-8057-707666AFAA94}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{9AB318AA-50CE-410A-8057-707666AFAA94}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{9AB318AA-50CE-410A-8057-707666AFAA94}.Debug|x64.Build.0 = Debug|Any CPU
+		{9AB318AA-50CE-410A-8057-707666AFAA94}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{9AB318AA-50CE-410A-8057-707666AFAA94}.Debug|x86.Build.0 = Debug|Any CPU
+		{9AB318AA-50CE-410A-8057-707666AFAA94}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{9AB318AA-50CE-410A-8057-707666AFAA94}.Release|Any CPU.Build.0 = Release|Any CPU
+		{9AB318AA-50CE-410A-8057-707666AFAA94}.Release|x64.ActiveCfg = Release|Any CPU
+		{9AB318AA-50CE-410A-8057-707666AFAA94}.Release|x64.Build.0 = Release|Any CPU
+		{9AB318AA-50CE-410A-8057-707666AFAA94}.Release|x86.ActiveCfg = Release|Any CPU
+		{9AB318AA-50CE-410A-8057-707666AFAA94}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

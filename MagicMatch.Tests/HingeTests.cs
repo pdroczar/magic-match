@@ -1,0 +1,238 @@
+using System.Security;
+using MagicMatch.Core;
+using MagicMatch.Hinge;
+using Microsoft.Extensions.Logging.Abstractions;
+
+namespace MagicMatch.Tests;
+
+/// <summary>Screens are made-up copies of the real Hinge dumps' structure (Compose: labels, no resource ids).</summary>
+public class HingeTests
+{
+    private const string CardBounds = "[0,930][1080,2179]";
+    private static readonly (int X, int Y) HeartOnPrompt = (938, 1571);
+    private static readonly (int X, int Y) SendPriorityLike = (687, 1482);
+    private static readonly (int X, int Y) RoseButton = (226, 1482);
+    private static readonly (int X, int Y) SkipButton = (116, 2063);
+    private static readonly (int X, int Y) LikeAnyway = (540, 2200);
+
+    private static string N(string cls, string bounds, string text = "", string desc = "", bool scroll = false, string children = "") =>
+        $"<node class=\"{cls}\" package=\"co.hinge.app\" text=\"{SecurityElement.Escape(text)}\" content-desc=\"{SecurityElement.Escape(desc)}\" " +
+        $"scrollable=\"{(scroll ? "true" : "false")}\" bounds=\"{bounds}\">{children}</node>";
+
+    private static string Dump(params string[] nodes) =>
+        "<?xml version='1.0' encoding='UTF-8' standalone='yes' ?><hierarchy rotation=\"0\">" +
+        N("android.widget.FrameLayout", "[0,0][1080,2400]", children: string.Concat(nodes)) + "</hierarchy>";
+
+    private static string Tabs => N("android.view.View", "[0,2179][216,2337]", desc: "Discover") +
+                                  N("android.view.View", "[648,2179][864,2337]", desc: "Matches");
+
+    private static string Skip(string name) => N("android.widget.Button", "[53,2000][179,2126]", desc: $"Skip {name}");
+
+    private static string Vital(string label, string value, int left) =>
+        N("android.view.View", $"[{left},1739][{left + 200},1886]", children:
+            N("android.view.View", $"[{left},1781][{left + 63},1832]", desc: label) +
+            N("android.widget.TextView", $"[{left + 95},1787][{left + 150},1838]", text: value));
+
+    private static string Top(string name, string prompt, string age = "29", string gender = "Woman") => Dump(
+        N("android.view.View", CardBounds, scroll: true, children:
+            N("android.widget.ImageView", "[53,930][1027,1500]", desc: $"{name}'s photo") +
+            N("android.widget.Button", "[875,1352][1001,1478]", desc: "Like photo") +
+            N("android.view.View", "[53,1530][1027,1700]", desc: $"Prompt: {prompt}") +
+            N("android.view.View", "[53,1713][1027,1912]", scroll: true, children:
+                Vital("Age", age, 85) + Vital("Gender", gender, 313))),
+        N("android.widget.TextView", "[53,722][270,812]", text: name),
+        N("android.widget.Button", "[270,719][396,830]", desc: "Selfie Verified"),
+        N("android.widget.Button", "[938,719][1064,830]", desc: "More"),
+        Skip(name), Tabs);
+
+    private static string Scrolled(string name, string prompt) => Dump(
+        N("android.view.View", "[0,254][1080,2179]", scroll: true, children:
+            N("android.view.View", "[53,841][1027,1660]", desc: $"Prompt: {prompt}") +
+            N("android.widget.Button", "[875,1508][1001,1634]", desc: "Like prompt") +
+            N("android.view.View", "[53,1713][1027,1912]", scroll: true, children:
+                Vital("Job", "Nurse", 85))),
+        N("android.widget.Button", "[938,132][1064,258]", desc: "More"),
+        Skip(name), Tabs);
+
+    private static string Sheet(string name) => Dump(
+        N("android.view.View", "[0,254][1080,2179]", scroll: true, children:
+            N("android.view.View", "[95,1218][985,1396]", desc: "Edit comment") +
+            N("android.widget.Button", "[95,1428][358,1537]", desc: "Send a Rose") +
+            N("android.widget.Button", "[390,1428][985,1537]", desc: "Send priority like")),
+        Skip(name), Tabs);
+
+    private static readonly string RoseUpsell = Dump(
+        N("android.widget.TextView", "[208,1639][872,1733]", text: "Send a Rose instead?"),
+        N("android.widget.TextView", "[89,1775][991,1892]", text: "Upgrade your Like to a Rose to be seen first and increase your chance of a match."),
+        N("android.view.View", "[359,1981][720,2107]", children: N("android.widget.TextView", "[422,2018][657,2069]", text: "Send a Rose")),
+        N("android.view.View", "[306,2138][774,2264]", children: N("android.widget.TextView", "[369,2175][711,2226]", text: "Send Like anyway")));
+
+    private static readonly string EmptyDiscover = Dump(
+        N("android.widget.TextView", "[100,900][980,1000]", text: "You've seen everyone for now"), Tabs);
+
+    private sealed class FakeDevice(Func<FakeDevice, string> screen) : IDevice
+    {
+        public List<(int X, int Y)> Taps { get; } = [];
+        public int Drags { get; private set; }
+        public int Backs { get; private set; }
+
+        public Task<string> DumpAsync(CancellationToken ct) => Task.FromResult(screen(this));
+        public Task TapAsync(int x, int y, CancellationToken ct) { Taps.Add((x, y)); return Task.CompletedTask; }
+        public Task DragAsync(int x1, int y1, int x2, int y2, CancellationToken ct) { Drags++; return Task.CompletedTask; }
+        public Task BackAsync(CancellationToken ct) { Backs++; return Task.CompletedTask; }
+        public Task<string> ShellAsync(string command, CancellationToken ct) => Task.FromResult("");
+        public Task ScreenshotAsync(string path, CancellationToken ct) => Task.CompletedTask;
+    }
+
+    private static AndroidHingePage Page(IDevice device) =>
+        new(HingeOptions.FromLookup(_ => null), device, NullLogger.Instance, (_, _) => Task.CompletedTask);
+
+    [Fact]
+    public void Parses_the_card_at_its_top()
+    {
+        var screen = HingeScreen.Parse(Top("Ana", "My simple pleasures. Answer: coffee"));
+
+        Assert.True(screen.OnDeck);
+        Assert.True(screen.AtTop);
+        Assert.Equal("Ana", screen.Name);
+        Assert.True(screen.Verified);
+        Assert.Equal("29", screen.Vitals["Age"]);
+        Assert.Equal("Woman", screen.Vitals["Gender"]);
+        Assert.Equal(["Prompt: My simple pleasures. Answer: coffee"], screen.Prompts);
+        Assert.Equal(new Bounds(0, 930, 1080, 2179), screen.Card);
+        Assert.Single(screen.LikeButtons);
+    }
+
+    [Fact]
+    public void A_scrolled_card_is_not_at_its_top()
+    {
+        var screen = HingeScreen.Parse(Scrolled("Ana", "Second prompt"));
+
+        Assert.True(screen.OnDeck);
+        Assert.False(screen.AtTop);
+        Assert.Equal("Nurse", screen.Vitals["Job"]);
+    }
+
+    [Fact]
+    public void The_like_sheet_offers_the_send_button_and_never_the_rose()
+    {
+        var screen = HingeScreen.Parse(Sheet("Ana"));
+
+        Assert.Equal(SendPriorityLike, (screen.SendLike!.Value.CenterX, screen.SendLike.Value.CenterY));
+    }
+
+    [Fact]
+    public async Task Reads_the_whole_card_and_merges_its_frames()
+    {
+        var device = new FakeDevice(d => d.Drags == 0 ? Top("Ana", "First") : Scrolled("Ana", "Second"));
+
+        var profile = await Page(device).CurrentAsync(CancellationToken.None);
+
+        Assert.Equal("Ana", profile!.Name);
+        Assert.Equal(29, profile.Age);
+        Assert.Equal(["Prompt: First", "Prompt: Second"], profile.Prompts);
+        Assert.Equal(2, device.Drags); // one scroll to the second frame, one more that no longer moves
+    }
+
+    [Fact]
+    public async Task Likes_with_the_send_button_declines_the_rose_upsell_and_sees_the_next_card()
+    {
+        var sent = false;
+        var device = new FakeDevice(d =>
+        {
+            if (d.Taps.Contains(LikeAnyway)) return Top("Bia", "Another person");
+            if (d.Taps.Contains(SendPriorityLike)) { sent = true; return RoseUpsell; }
+            if (d.Taps.Contains(HeartOnPrompt)) return Sheet("Ana");
+            return d.Drags == 0 ? Top("Ana", "First") : Scrolled("Ana", "Second");
+        });
+        var page = Page(device);
+        var profile = await page.CurrentAsync(CancellationToken.None);
+
+        var vote = await page.VoteAsync(like: true, CancellationToken.None);
+
+        Assert.True(sent);
+        Assert.Equal(new HingeVote(profile!.Id, true), vote);
+        Assert.DoesNotContain(RoseButton, device.Taps);
+        Assert.Equal([HeartOnPrompt, SendPriorityLike, LikeAnyway], device.Taps);
+        Assert.Equal(0, device.Backs);
+    }
+
+    [Fact]
+    public async Task Skips_with_the_cards_own_button()
+    {
+        var device = new FakeDevice(d =>
+            d.Taps.Contains(SkipButton) ? Top("Bia", "Another person") : d.Drags == 0 ? Top("Ana", "First") : Scrolled("Ana", "Second"));
+        var page = Page(device);
+        var profile = await page.CurrentAsync(CancellationToken.None);
+
+        var vote = await page.VoteAsync(like: false, CancellationToken.None);
+
+        Assert.Equal(new HingeVote(profile!.Id, false), vote);
+        Assert.Equal([SkipButton], device.Taps);
+    }
+
+    [Fact]
+    public async Task A_skip_that_leaves_the_same_card_is_not_a_vote()
+    {
+        var device = new FakeDevice(d => d.Drags == 0 ? Top("Ana", "First") : Scrolled("Ana", "Second"));
+        var page = Page(device);
+        await page.CurrentAsync(CancellationToken.None);
+
+        Assert.Null(await page.VoteAsync(like: false, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task An_empty_Discover_ends_the_run()
+    {
+        var page = Page(new FakeDevice(_ => EmptyDiscover));
+
+        Assert.Null(await page.CurrentAsync(CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Stops_on_a_screen_it_does_not_know()
+    {
+        var page = Page(new FakeDevice(_ => Dump(N("android.widget.TextView", "[0,0][1080,200]", text: "Something new"))));
+
+        await Assert.ThrowsAsync<HingeStopException>(() => page.CurrentAsync(CancellationToken.None));
+    }
+
+    [Theory]
+    [InlineData("Woman", "Answer: coffee", true)]
+    [InlineData("Trans woman", "Answer: coffee", false)]
+    [InlineData("Woman", "Answer: check my OnlyFans", false)]
+    public void The_keyword_filter_reads_prompts_and_gender(string gender, string prompt, bool like)
+    {
+        var reading = new HingeCardReading();
+        reading.Add(HingeScreen.Parse(Top("Ana", prompt, gender: gender)));
+        var options = HingeOptions.FromLookup(k => k switch
+        {
+            "HINGE_MIN_AGE" => "18", "HINGE_MAX_AGE" => "60", "HINGE_MIN_NAME_LENGTH" => "0",
+            "HINGE_BIO_EXCLUDE_KEYWORDS" => "trans;onlyfans", _ => null,
+        });
+
+        Assert.Equal(like, new ProfileFilter(options.Criteria).Evaluate(reading.ToProfile().ToFacts()).Like);
+    }
+
+    [Fact]
+    public void Criteria_fall_back_to_bumble_then_tinder()
+    {
+        var options = HingeOptions.FromLookup(k => k switch
+        {
+            "BUMBLE_MAX_AGE" => "60", "TINDER_MIN_AGE" => "18", "HINGE_MIN_PHOTOS" => "3", _ => null,
+        });
+
+        Assert.Equal(18, options.Criteria.MinAge);
+        Assert.Equal(60, options.Criteria.MaxAge);
+        Assert.Equal(3, options.Criteria.MinPhotos);
+    }
+
+    [Fact]
+    public void A_card_that_changes_while_read_stops_the_run()
+    {
+        var reading = new HingeCardReading();
+        reading.Add(HingeScreen.Parse(Top("Ana", "First")));
+
+        Assert.Throws<HingeStopException>(() => reading.Add(HingeScreen.Parse(Scrolled("Bia", "Other"))));
+    }
+}

@@ -22,6 +22,12 @@
     <ProjectReference Include="..\MagicMatch.Tinder\MagicMatch.Tinder.csproj" />
     <ProjectReference Include="..\MagicMatch.Bumble\MagicMatch.Bumble.csproj" />
     <ProjectReference Include="..\MagicMatch.Core\MagicMatch.Core.csproj" />
+    <ProjectReference Include="..\MagicMatch.Android\MagicMatch.Android.csproj" />
+    <ProjectReference Include="..\MagicMatch.Hinge\MagicMatch.Hinge.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="MagicMatch.Android" />
   </ItemGroup>
 
 </Project>
