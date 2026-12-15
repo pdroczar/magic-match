@@ -13,7 +13,7 @@ public interface IBumblePage
     Task<BumbleVote?> VoteAsync(bool like, CancellationToken ct);
 }
 
-public sealed class BumbleStopException(string message) : Exception(message);
+public sealed class BumbleStopException(string message) : DeviceStopException(message);
 
 public sealed class BumbleSummary
 {

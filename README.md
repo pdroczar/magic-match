@@ -6,8 +6,7 @@ Dating bots for your own accounts, one per app, sharing the same filters:
 | --- | --- | --- | --- |
 | Tinder | `MagicMatch.Tinder` | `build.yml` | Web API with your token |
 | Bumble | `MagicMatch.Bumble` | local (launchd) | Drives the Android app on an emulator on your Mac |
-
-Hinge has no web app, so there is no Hinge bot.
+| Hinge | `MagicMatch.Hinge` | local (launchd) | Drives the Android app on the same emulator, taking turns with Bumble |
 
 ## Tinder
 
@@ -98,26 +97,56 @@ How a card is read (`CardReading`): the deck holds two card views and the UI dum
 
 In Bumble, women message first in matches with women, so this bot only votes (matches are logged).
 
-**Install the schedule** (every 20 min, 08:00–01:00 Miami by default; starts a windowless emulator when none is running, stops it off-hours):
-
-```bash
-scripts/bumble-install.sh            # writes ~/.config/magic-match/bumble.env on first run
-scripts/bumble-install.sh --uninstall
-```
-
-Log: `~/Library/Logs/magic-match/bumble.log`. The Mac must be awake (launchd skips runs while it sleeps).
+The schedule is shared with Hinge: see [Android schedule](#android-schedule-bumble--hinge).
 
 | Variable (in `bumble.env`) | Default | Meaning |
 | --- | --- | --- |
 | `BUMBLE_SCHEDULE_ENABLED` | – | `true` lets the scheduled runs work (on/off switch) |
-| `BUMBLE_ACTIVE_HOURS` / `BUMBLE_TIMEZONE` | – / `America/New_York` | Window like `8-1` (wraps midnight); outside it runs are idle |
-| `BUMBLE_LOCATION` | – (required) | Emulator GPS as `lat,lon`, set before every run. A fresh emulator sits in Mountain View, CA, and Bumble moves the account there |
 | `BUMBLE_DRY_RUN` | `false` | Read and evaluate the top card without voting |
 | `BUMBLE_MAX_LIKES_PER_EXECUTION` | `0` | Like cap per run (0 = none) |
 | `BUMBLE_MAX_PROFILES_PER_EXECUTION` | `20` | Cards per run (~50 s each) |
 | `BUMBLE_DELAY_VOTES_MIN_MS` / `_MAX_MS` | `2000` / `6000` | Pause after each vote |
-| `BUMBLE_ADB`, `BUMBLE_DEVICE`, `BUMBLE_AVD` | from `ANDROID_HOME`, –, `bumble` | Emulator plumbing |
+| `BUMBLE_ADB`, `BUMBLE_DEVICE` | from `ANDROID_HOME`, – | Emulator plumbing |
 | `BUMBLE_MIN_AGE`, `BUMBLE_MAX_AGE`, `BUMBLE_MIN_PHOTOS`, `BUMBLE_MIN_NAME_LENGTH`, `BUMBLE_REQUIRE_BIO`, `BUMBLE_BIO_EXCLUDE_KEYWORDS` | the `TINDER_*` value | Filters (the app shows a city, not a distance: distance comes from Bumble's own filters) |
+
+## Hinge
+
+Hinge is app-only too, so this bot drives the **official Android app** on the same emulator. You sign in yourself; the bot never touches credentials.
+
+For the person on the Discover card it scrolls through the whole card (name, age, gender, hometown, prompts), applies the filters (prompts and gender are the "bio" the keyword filter checks; Hinge makes every profile show six photos, so photos are not counted), then:
+
+- **like**: taps the heart on a photo or prompt and **Send like** with no comment. With HingeX the button reads "Send priority like". If Hinge offers "Send a Rose instead?", it taps **Send Like anyway**. It never sends a Rose;
+- **skip**: taps the card's own **Skip** button.
+
+A vote counts only once another card (or an empty Discover) is on screen. Unknown screens stop the run with a screenshot. Distance and age limits also live in the app (Dating Preferences), so keep them in line with the filters.
+
+| Variable (in `hinge.env`) | Default | Meaning |
+| --- | --- | --- |
+| `HINGE_SCHEDULE_ENABLED` | – | `true` lets the scheduled runs work (on/off switch) |
+| `HINGE_DRY_RUN` | `false` | Read and evaluate one card without voting |
+| `HINGE_MAX_LIKES_PER_EXECUTION` | `0` | Like cap per run (0 = none) |
+| `HINGE_MAX_PROFILES_PER_EXECUTION` | `30` | Cards per run (~1 min each) |
+| `HINGE_DELAY_VOTES_MIN_MS` / `_MAX_MS` | `2000` / `6000` | Pause after each vote |
+| `HINGE_MIN_AGE`, `HINGE_MAX_AGE`, `HINGE_MIN_NAME_LENGTH`, `HINGE_REQUIRE_BIO`, `HINGE_BIO_EXCLUDE_KEYWORDS` | the `BUMBLE_*`, then `TINDER_*` value | Filters |
+
+## Android schedule (Bumble + Hinge)
+
+One launchd job runs every 20 minutes and starts **one** app per pass, taking turns, since both share the emulator. It starts a windowless emulator when none is running, pins its GPS before every pass, and stops the emulator off-hours.
+
+```bash
+scripts/android-install.sh            # writes ~/.config/magic-match/{bumble,hinge}.env on first run
+scripts/android-install.sh --uninstall
+```
+
+Logs: `~/Library/Logs/magic-match/bumble.log`, `hinge.log` (each app's runs) and `android.log` (which app ran). The Mac must be awake (launchd skips runs while it sleeps).
+
+| Emulator-wide variable (either file) | Default | Meaning |
+| --- | --- | --- |
+| `ANDROID_ACTIVE_HOURS` / `ANDROID_TIMEZONE` | – / `America/New_York` | Window like `8-1` (wraps midnight); outside it runs are idle |
+| `ANDROID_LOCATION` | – (required) | Emulator GPS as `lat,lon`, set before every run. A fresh emulator sits in Mountain View, CA, and the apps move the account there |
+| `ANDROID_AVD` | `bumble` | The emulator to start |
+
+The older `BUMBLE_ACTIVE_HOURS`, `BUMBLE_TIMEZONE`, `BUMBLE_LOCATION` and `BUMBLE_AVD` names still work.
 
 ## Running
 
@@ -128,6 +157,10 @@ dotnet run --project MagicMatch.Tinder
 
 ```bash
 BUMBLE_ADB=$ANDROID_HOME/platform-tools/adb BUMBLE_DRY_RUN=true dotnet run --project MagicMatch.Bumble
+```
+
+```bash
+HINGE_ADB=$ANDROID_HOME/platform-tools/adb HINGE_DRY_RUN=true dotnet run --project MagicMatch.Hinge
 ```
 
 ```bash
@@ -146,6 +179,7 @@ On GitHub, **Actions → Run Magic Match → Run workflow** has a *dry run* chec
 
 ```
 MagicMatch.Core/             shared: ProfileFilter (like/pass + reason), criteria, env, delays
+MagicMatch.Android/          shared by the app bots: Adb (dumps, taps, drags, screenshots), Bounds
 MagicMatch.Tinder/
   Program.cs                 entry point: config, logging, exit codes
   Configuration/BotOptions   env parsing and validation
@@ -157,9 +191,13 @@ MagicMatch.Bumble/
   BumbleScreen               parses the app's UI dump: card views, blocks, dialogs
   CardReading                puts a card together from scrolled frames (photos, bio, city)
   AndroidBumblePage          the app via adb: open deck, read card, vote, stop checks
-  Adb                        dumps, taps, drags, screenshots
   BumbleBot                  the run: filter, caps, vote confirmation, dry run
-scripts/bumble-run.sh        one scheduled pass (window, emulator, build, run)
-scripts/bumble-install.sh    launchd job + default config
-MagicMatch.Tests/            xUnit tests (fake Tinder API, fake Bumble page)
+MagicMatch.Hinge/
+  HingeScreen                parses the app's UI dump (Compose labels): card, prompts, facts, like sheet
+  HingeProfile               puts a card together from scrolled frames
+  AndroidHingePage           the app via adb: open Discover, read card, like/skip, stop checks
+  HingeBot                   the run: filter, caps, vote confirmation, dry run
+scripts/android-run.sh       one scheduled pass: window, emulator, GPS, whose turn, build, run
+scripts/android-install.sh   launchd job + default config
+MagicMatch.Tests/            xUnit tests (fake Tinder API, fake Bumble and Hinge screens)
 ```

@@ -38,7 +38,7 @@ try
         logger.LogInformation("[BUMBLE] New matches this run: {Matches}", page.Matches);
     return 0;
 }
-catch (BumbleStopException ex)
+catch (DeviceStopException ex)
 {
     logger.LogError("{Error}", ex.Message);
     return 1;
