@@ -25,6 +25,7 @@ public sealed class AndroidBumblePage(
     private readonly Func<TimeSpan, CancellationToken, Task> _delay = delay ?? Task.Delay;
     private int _restarts;
     private int _blindBacks;
+    private bool _emptyRecorded;
     private CardReading? _reading;
     private BumbleProfile? _current;
 
@@ -71,7 +72,10 @@ public sealed class AndroidBumblePage(
         if (screen.Slots.Count == 0)
             screen = await WaitForCardsAsync(screen, ct);
         if (screen.Slots.Count == 0)
+        {
+            await RecordEmptyDeckAsync(screen, ct);
             return null;
+        }
 
         // A card left half-read (e.g. an earlier run stopped): scroll it back to its top first.
         for (var i = 0; screen.Slots.FirstOrDefault(s => !s.AtTop) is { } scrolled; i++)
@@ -153,6 +157,30 @@ public sealed class AndroidBumblePage(
             await _delay(TimeSpan.FromSeconds(2), ct);
             await OpenAsync(ct);
             screen = await ReadAsync(ct);
+        }
+    }
+
+    /// <summary>
+    /// Leaves evidence of what an "empty" deck looked like (its texts in the log, and a screenshot), so a real
+    /// "you've seen everyone" can be told apart from a screen the bot does not know. Once per run.
+    /// </summary>
+    private async Task RecordEmptyDeckAsync(BumbleScreen screen, CancellationToken ct)
+    {
+        if (_emptyRecorded) return;
+        _emptyRecorded = true;
+        logger.LogInformation("[BUMBLE] Empty deck. Screen says: {Texts}",
+            screen.Texts.Count == 0 ? "(nothing)" : string.Join(" | ", screen.Texts.Take(12)));
+        if (string.IsNullOrEmpty(options.ScreenshotDir)) return;
+        try
+        {
+            Directory.CreateDirectory(options.ScreenshotDir);
+            var path = Path.Combine(options.ScreenshotDir, $"bumble-empty-{DateTime.Now:yyyyMMdd-HHmmss}.png");
+            await device.ScreenshotAsync(path, ct);
+            logger.LogInformation("[BUMBLE] Screenshot: {Path}", path);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning("Could not save a screenshot: {Error}", ex.Message);
         }
     }
 
