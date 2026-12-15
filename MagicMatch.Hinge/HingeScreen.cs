@@ -43,6 +43,9 @@ public sealed class HingeScreen
     /// <summary>"Send a Rose instead?" upsell after a like: its "Send Like anyway" button.</summary>
     public Bounds? SendLikeAnyway { get; private init; }
 
+    /// <summary>"Something went wrong … Try again": Hinge's own error screen, with its retry button.</summary>
+    public Bounds? TryAgain { get; private init; }
+
     /// <summary>The Discover tab in the bottom bar, when visible.</summary>
     public Bounds? DiscoverTab { get; private init; }
 
@@ -90,6 +93,10 @@ public sealed class HingeScreen
             SendLike = Find(n => Desc(n).Equals("Send like", StringComparison.OrdinalIgnoreCase) ||
                                  Desc(n).Equals("Send priority like", StringComparison.OrdinalIgnoreCase)),
             SendLikeAnyway = Find(n => Attr(n, "text").Equals("Send Like anyway", StringComparison.OrdinalIgnoreCase)),
+            TryAgain = nodes.Any(n => Attr(n, "text").Contains("gone wrong", StringComparison.OrdinalIgnoreCase) ||
+                                      Attr(n, "text").Equals("Something went wrong", StringComparison.OrdinalIgnoreCase))
+                ? Find(n => Attr(n, "text").Equals("Try again", StringComparison.OrdinalIgnoreCase))
+                : null,
             DiscoverTab = Find(n => Desc(n) == "Discover"),
             CloseButton = Find(n => Desc(n) == "Close"),
             Texts = nodes.Select(TextOf).Where(t => t.Length > 0).ToList(),

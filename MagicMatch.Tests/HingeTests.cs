@@ -205,6 +205,34 @@ public class HingeTests
         Assert.Null(await page.VoteAsync(like: false, CancellationToken.None));
     }
 
+    private static readonly string SomethingWentWrong = Dump(
+        N("android.widget.TextView", "[274,1385][806,1453]", text: "Something went wrong"),
+        N("android.widget.TextView", "[106,1474][974,1574]", text: "Oops, something's gone wrong. Let's give it another try."),
+        N("android.view.View", "[300,1680][780,1770]", children: N("android.widget.TextView", "[454,1700][627,1751]", text: "Try again")),
+        Tabs);
+
+    [Fact]
+    public async Task Taps_try_again_when_hinge_says_something_went_wrong()
+    {
+        var device = new FakeDevice(d => d.Taps.Count == 0 ? SomethingWentWrong : d.Drags == 0 ? Top("Ana", "First") : Scrolled("Ana", "Second"));
+
+        var profile = await Page(device).CurrentAsync(CancellationToken.None);
+
+        Assert.Equal("Ana", profile!.Name);
+        Assert.Equal([(540, 1725)], device.Taps);
+    }
+
+    [Fact]
+    public async Task Gives_up_retrying_after_a_few_tries()
+    {
+        var device = new FakeDevice(_ => SomethingWentWrong);
+        var page = Page(device);
+
+        for (var i = 0; i < 3; i++) await page.CurrentAsync(CancellationToken.None);
+
+        Assert.Equal(3, device.Taps.Count);
+    }
+
     [Fact]
     public async Task An_empty_Discover_ends_the_run()
     {
