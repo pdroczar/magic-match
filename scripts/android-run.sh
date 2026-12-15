@@ -1,5 +1,5 @@
 #!/bin/bash
-# One pass of the Android bots on the local emulator. launchd runs this every 20 minutes (see android-install.sh).
+# One pass of the Android bots on the local emulator, every ~20 minutes (launchd checks every 5; see android-install.sh).
 # Bumble and Hinge share the one emulator, so each pass runs ONE of them, taking turns.
 #
 # Config (KEY=value lines, all optional files):
@@ -30,6 +30,16 @@ mkdir -p "$LOG_DIR"
 export BUMBLE_ADB="$ADB" BUMBLE_SCREENSHOT_DIR="${BUMBLE_SCREENSHOT_DIR:-$LOG_DIR}"
 export HINGE_ADB="$ADB" HINGE_SCREENSHOT_DIR="${HINGE_SCREENSHOT_DIR:-$LOG_DIR}"
 
+# launchd wakes this every few minutes; a pass starts only once ANDROID_MIN_GAP_MINUTES have passed since the last
+# one started. (A plain 20-minute launchd interval drops every tick that lands while a pass is still running, which
+# left ~40 minutes between passes.)
+GAP_MINUTES="${ANDROID_MIN_GAP_MINUTES:-19}"
+LAST_START="$LOG_DIR/.android-last-start"
+NOW=$(date +%s)
+if [ -f "$LAST_START" ] && [ $((NOW - $(cat "$LAST_START"))) -lt $((GAP_MINUTES * 60)) ]; then
+  exit 0
+fi
+
 echo "=== $(date '+%Y-%m-%d %H:%M:%S %Z') ==="
 
 APPS=()
@@ -54,6 +64,7 @@ if [ -f "$LOCK" ] && kill -0 "$(cat "$LOCK")" 2>/dev/null; then
 fi
 echo $$ >"$LOCK"
 trap 'rm -f "$LOCK"' EXIT
+echo "$NOW" >"$LAST_START"
 
 if ! in_window; then
   echo "Outside the active hours ($ACTIVE_HOURS): idle."

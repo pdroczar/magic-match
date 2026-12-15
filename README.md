@@ -131,7 +131,7 @@ A vote counts only once another card (or an empty Discover) is on screen. Unknow
 
 ## Android schedule (Bumble + Hinge)
 
-One launchd job runs every 20 minutes and starts **one** app per pass, taking turns, since both share the emulator. It starts a windowless emulator when none is running, pins its GPS before every pass, and stops the emulator off-hours.
+One launchd job checks every 5 minutes and starts a pass once `ANDROID_MIN_GAP_MINUTES` (default 19) have passed since the last one started, so about every 20 minutes. Each pass runs **one** app, taking turns, since both share the emulator. (A plain 20-minute launchd interval drops the ticks that land while a pass is still running.) It starts a windowless emulator when none is running, pins its GPS before every pass, and stops the emulator off-hours.
 
 ```bash
 scripts/android-install.sh            # writes ~/.config/magic-match/{bumble,hinge}.env on first run
@@ -145,6 +145,7 @@ Logs: `~/Library/Logs/magic-match/bumble.log`, `hinge.log` (each app's runs) and
 | `ANDROID_ACTIVE_HOURS` / `ANDROID_TIMEZONE` | – / `America/New_York` | Window like `8-1` (wraps midnight); outside it runs are idle |
 | `ANDROID_LOCATION` | – (required) | Emulator GPS as `lat,lon`, set before every run. A fresh emulator sits in Mountain View, CA, and the apps move the account there |
 | `ANDROID_AVD` | `bumble` | The emulator to start |
+| `ANDROID_MIN_GAP_MINUTES` | `19` | Minutes between pass starts |
 
 The older `BUMBLE_ACTIVE_HOURS`, `BUMBLE_TIMEZONE`, `BUMBLE_LOCATION` and `BUMBLE_AVD` names still work.
 
