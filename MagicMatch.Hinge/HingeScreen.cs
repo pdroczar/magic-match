@@ -26,7 +26,7 @@ public sealed class HingeScreen
     /// <summary>The scrolling card (full width), when there is one.</summary>
     public Bounds? Card { get; private init; }
 
-    /// <summary>The heart buttons on the card's photos and prompts ("Like photo", "Like prompt").</summary>
+    /// <summary>The heart buttons on the card's photos, videos and prompts ("Like photo", "Like prompt", "Like video prompt"...).</summary>
     public IReadOnlyList<Bounds> LikeButtons { get; private init; } = [];
 
     /// <summary>Prompt and answer texts on screen ("Prompt: My simple pleasures. Answer: …").</summary>
@@ -83,7 +83,7 @@ public sealed class HingeScreen
             Skip = skip is null ? null : Bounds.Parse(Attr(skip, "bounds")),
             AtTop = skip is not null && nodes.Any(n => Attr(n, "text") == Desc(skip)["Skip ".Length..]),
             Card = card is null ? null : Bounds.Parse(Attr(card, "bounds")),
-            LikeButtons = nodes.Where(n => Desc(n) is "Like photo" or "Like prompt").Select(n => Bounds.Parse(Attr(n, "bounds"))).ToList(),
+            LikeButtons = nodes.Where(n => Attr(n, "class") == "android.widget.Button" && Desc(n).StartsWith("Like ", StringComparison.Ordinal)).Select(n => Bounds.Parse(Attr(n, "bounds"))).ToList(),
             Prompts = nodes.Select(Desc).Where(d => d.StartsWith("Prompt: ", StringComparison.Ordinal)).ToList(),
             Vitals = vitals,
             Verified = nodes.Any(n => Desc(n) == "Selfie Verified"),

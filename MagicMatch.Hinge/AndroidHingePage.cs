@@ -109,11 +109,19 @@ public sealed class AndroidHingePage(
 
         if (like)
         {
-            var card = CardOf(last);
-            // Any heart fully on screen likes the profile; the last one is on the photo or prompt the card ended with.
-            if (last.LikeButtons.Where(b => b.Top >= card.Top && b.Bottom <= card.Bottom).Cast<Bounds?>().LastOrDefault() is not { } heart)
+            // Any heart fully on screen likes the profile; if none is, scroll back a little until one is.
+            var heart = VisibleHeart(last);
+            for (var i = 0; heart is null && i < 4; i++)
+            {
+                var card = CardOf(last);
+                await device.DragAsync(card.CenterX, card.Top + 300, card.CenterX, card.Top + 700, ct);
+                last = await DumpAsync(ct);
+                if (last.Name != profile.Name) return null;
+                heart = VisibleHeart(last);
+            }
+            if (heart is not { } tap)
                 return null;
-            await device.TapAsync(heart.CenterX, heart.CenterY, ct);
+            await device.TapAsync(tap.CenterX, tap.CenterY, ct);
             await _delay(TimeSpan.FromSeconds(2), ct);
 
             var sheet = await DumpAsync(ct);
@@ -149,6 +157,12 @@ public sealed class AndroidHingePage(
         }
 
         return null; // the same card is still there: the tap did not vote
+    }
+
+    private Bounds? VisibleHeart(HingeScreen screen)
+    {
+        var card = CardOf(screen);
+        return screen.LikeButtons.Where(b => b.Top >= card.Top && b.Bottom <= card.Bottom).Cast<Bounds?>().LastOrDefault();
     }
 
     private HingeVote Voted(HingeProfile profile, bool like)

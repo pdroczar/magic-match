@@ -158,6 +158,30 @@ public class HingeTests
     }
 
     [Fact]
+    public async Task Scrolls_back_when_no_heart_is_fully_on_screen_and_knows_video_prompt_hearts()
+    {
+        var cutOff = Dump(
+            N("android.view.View", "[0,254][1080,2179]", scroll: true, children:
+                N("android.view.View", "[53,254][1027,1100]", desc: "Prompt: Second") +
+                N("android.widget.Button", "[875,2100][1001,2226]", desc: "Like photo")),
+            N("android.widget.Button", "[938,132][1064,258]", desc: "More"), Skip("Ana"), Tabs);
+        var visible = Dump(
+            N("android.view.View", "[0,254][1080,2179]", scroll: true, children:
+                N("android.widget.Button", "[875,1628][1001,1754]", desc: "Like video prompt")),
+            N("android.widget.Button", "[938,132][1064,258]", desc: "More"), Skip("Ana"), Tabs);
+        var device = new FakeDevice(d =>
+            d.Taps.Count > 0 ? Top("Bia", "Another person") :
+            d.Drags == 0 ? Top("Ana", "First") : d.Drags <= 2 ? cutOff : visible);
+        var page = Page(device);
+        await page.CurrentAsync(CancellationToken.None);
+
+        // The sheet never shows here, so the run stops before sending; what matters is which heart was tapped.
+        await Assert.ThrowsAsync<HingeStopException>(() => page.VoteAsync(like: true, CancellationToken.None));
+
+        Assert.Equal((938, 1691), device.Taps[0]);
+    }
+
+    [Fact]
     public async Task Skips_with_the_cards_own_button()
     {
         var device = new FakeDevice(d =>
