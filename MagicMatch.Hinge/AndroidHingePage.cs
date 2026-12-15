@@ -17,10 +17,12 @@ public sealed class AndroidHingePage(
     private const int ScrollPixels = 600;
     private const int MaxScrollsPerCard = 25;
     private const int SettleChecks = 6;
+    private const int MaxRetriesPerRun = 3;
 
     private readonly Func<TimeSpan, CancellationToken, Task> _delay = delay ?? Task.Delay;
     private HingeProfile? _current;
     private HingeScreen? _last;
+    private int _retries;
 
     public int Matches { get; private set; }
 
@@ -220,6 +222,16 @@ public sealed class AndroidHingePage(
             logger.LogInformation("[HINGE] It's a match!");
             await device.BackAsync(ct);
             await _delay(TimeSpan.FromMilliseconds(1500), ct);
+            return true;
+        }
+
+        // Hinge's own "Something went wrong … Try again" screen: retry, a few times per run at most.
+        if (screen.TryAgain is { } retry && _retries < MaxRetriesPerRun)
+        {
+            _retries++;
+            logger.LogInformation("[HINGE] Hinge says something went wrong: tapping \"Try again\".");
+            await device.TapAsync(retry.CenterX, retry.CenterY, ct);
+            await _delay(TimeSpan.FromSeconds(5), ct);
             return true;
         }
 
