@@ -52,6 +52,9 @@ public sealed class HingeScreen
     /// <summary>An "X" close button (content description "Close"), when there is one.</summary>
     public Bounds? CloseButton { get; private init; }
 
+    /// <summary>The "OK" of a one-button tip dialog ("See someone you're into? Send a like to help us learn your type.").</summary>
+    public Bounds? TipOk { get; private init; }
+
     public IReadOnlyList<string> Texts { get; private init; } = [];
 
     /// <summary>Everything on screen with its place: it changes whenever the card scrolls.</summary>
@@ -99,6 +102,10 @@ public sealed class HingeScreen
                 : null,
             DiscoverTab = Find(n => Desc(n) == "Discover"),
             CloseButton = Find(n => Desc(n) == "Close"),
+            TipOk = nodes.Any(n => Attr(n, "resource-id").EndsWith(":id/dialog_secondary_button", StringComparison.Ordinal))
+                ? null
+                : Find(n => Attr(n, "resource-id").EndsWith(":id/dialog_primary_button", StringComparison.Ordinal) &&
+                            Attr(n, "text").Trim() is var t && (t.Equals("OK", StringComparison.OrdinalIgnoreCase) || t.Equals("Got it", StringComparison.OrdinalIgnoreCase))),
             Texts = nodes.Select(TextOf).Where(t => t.Length > 0).ToList(),
             Fingerprint = string.Join("|", nodes.Where(n => TextOf(n).Length > 0).Select(n => $"{TextOf(n)}@{Attr(n, "bounds")}")),
         };

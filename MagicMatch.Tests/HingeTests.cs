@@ -233,6 +233,33 @@ public class HingeTests
         Assert.Equal(3, device.Taps.Count);
     }
 
+    private static readonly string LikeTip =
+        "<?xml version='1.0' encoding='UTF-8' standalone='yes' ?><hierarchy rotation=\"0\">" +
+        "<node class=\"android.widget.FrameLayout\" package=\"co.hinge.app\" resource-id=\"android:id/content\" text=\"\" content-desc=\"\" bounds=\"[0,0][1080,2400]\">" +
+        "<node class=\"android.widget.TextView\" package=\"co.hinge.app\" resource-id=\"co.hinge.app:id/dialog_title\" text=\"See someone you're into? Send a like to help us learn your type.\" content-desc=\"\" bounds=\"[105,334][975,910]\" />" +
+        "<node class=\"android.widget.Button\" package=\"co.hinge.app\" resource-id=\"co.hinge.app:id/dialog_primary_button\" text=\"OK\" content-desc=\"\" bounds=\"[105,910][854,1127]\" />" +
+        "</node></hierarchy>";
+
+    [Fact]
+    public async Task Acknowledges_a_one_button_tip_and_reads_the_card_behind_it()
+    {
+        var device = new FakeDevice(d => d.Taps.Count == 0 ? LikeTip : d.Drags == 0 ? Top("Ana", "First") : Scrolled("Ana", "Second"));
+
+        var profile = await Page(device).CurrentAsync(CancellationToken.None);
+
+        Assert.Equal("Ana", profile!.Name);
+        Assert.Equal([(479, 1018)], device.Taps);
+    }
+
+    [Fact]
+    public void A_tip_with_two_buttons_is_not_acknowledged()
+    {
+        var twoButtons = LikeTip.Replace("</node></hierarchy>",
+            "<node class=\"android.widget.Button\" package=\"co.hinge.app\" resource-id=\"co.hinge.app:id/dialog_secondary_button\" text=\"Upgrade\" content-desc=\"\" bounds=\"[105,1127][854,1300]\" /></node></hierarchy>");
+
+        Assert.Null(HingeScreen.Parse(twoButtons).TipOk);
+    }
+
     [Fact]
     public async Task An_empty_Discover_ends_the_run()
     {
