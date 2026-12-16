@@ -306,6 +306,29 @@ public class BumbleTests
         Assert.Equal("Ana", profile!.Name);
     }
 
+    private static readonly string FeedbackSheet = $"""
+        <?xml version='1.0' encoding='UTF-8' standalone='yes' ?><hierarchy rotation="0">
+        <node index="0" text="" resource-id="android:id/content" class="android.widget.FrameLayout" package="com.bumble.app" content-desc="" bounds="[0,136][1080,2337]">
+        <node index="0" text="" resource-id="" class="android.view.View" package="com.bumble.app" content-desc="Close" bounds="[0,1454][63,1580]" />
+        <node index="1" text="Enjoying Bumble?" resource-id="" class="android.widget.TextView" package="com.bumble.app" content-desc="" bounds="[319,1743][761,1819]" />
+        <node index="2" text="Yes" resource-id="" class="android.widget.TextView" package="com.bumble.app" content-desc="" bounds="[507,2017][574,2070]" />
+        <node index="3" text="No" resource-id="" class="android.widget.TextView" package="com.bumble.app" content-desc="" bounds="[513,2164][567,2217]" />
+        </node></hierarchy>
+        """;
+
+    [Fact]
+    public async Task Answers_no_to_the_enjoying_bumble_sheet()
+    {
+        var device = new FakeDevice(d => d.Taps.Count == 0 ? FeedbackSheet : d.Drags == 0 ? CardAtTop : CardScrolledToEnd);
+        var page = Page(device);
+
+        await page.OpenAsync(CancellationToken.None);
+        var profile = await page.CurrentAsync(CancellationToken.None);
+
+        Assert.Equal([(540, 2190)], device.Taps);
+        Assert.Equal("Ana", profile!.Name);
+    }
+
     [Fact]
     public async Task Does_not_restart_when_cards_are_on_screen()
     {

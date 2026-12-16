@@ -225,6 +225,15 @@ public sealed class AndroidHingePage(
             return true;
         }
 
+        // A one-button tip ("See someone you're into? Send a like to help us learn your type." OK): acknowledge it.
+        if (screen.TipOk is { } ok)
+        {
+            logger.LogInformation("[HINGE] Acknowledging a tip (\"{Title}\").", screen.Texts.FirstOrDefault() ?? "OK");
+            await device.TapAsync(ok.CenterX, ok.CenterY, ct);
+            await _delay(TimeSpan.FromMilliseconds(1500), ct);
+            return true;
+        }
+
         // Hinge's own "Something went wrong … Try again" screen: retry, a few times per run at most.
         if (screen.TryAgain is { } retry && _retries < MaxRetriesPerRun)
         {

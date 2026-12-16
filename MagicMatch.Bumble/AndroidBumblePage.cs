@@ -249,6 +249,15 @@ public sealed class AndroidBumblePage(
             return BumbleScreen.Parse(await device.DumpAsync(ct));
         }
 
+        // "Enjoying Bumble? We'd love your feedback. Yes / No": answer No (its hidden "Close" does nothing).
+        if (screen.FeedbackNo is { } no)
+        {
+            logger.LogInformation("[BUMBLE] Dismissing \"Enjoying Bumble?\" (No).");
+            await device.TapAsync(no.CenterX, no.CenterY, ct);
+            await _delay(TimeSpan.FromMilliseconds(1500), ct);
+            return BumbleScreen.Parse(await device.DumpAsync(ct));
+        }
+
         // A full-screen feature intro or promo over the deck ("Like them? Say it with a reaction"): close it with
         // its X. Only the X: never "Get started", "Upgrade" or anything else it offers.
         if (!screen.OnDeck && screen.Dialog is null && screen.CloseButton is { } close)
