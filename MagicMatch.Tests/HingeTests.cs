@@ -317,6 +317,16 @@ public class HingeTests
     }
 
     [Fact]
+    public void A_name_with_a_trailing_space_still_finds_the_top_of_the_card()
+    {
+        // Hinge labels the buttons "Skip Ana " when the profile name ends in a space, but the header shows "Ana".
+        var screen = HingeScreen.Parse(Top("Ana", "First").Replace("Skip Ana", "Skip Ana "));
+
+        Assert.Equal("Ana", screen.Name);
+        Assert.True(screen.AtTop);
+    }
+
+    [Fact]
     public async Task An_empty_Discover_ends_the_run()
     {
         var page = Page(new FakeDevice(_ => EmptyDiscover));
