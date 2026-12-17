@@ -16,6 +16,8 @@ public static class LogMask
     public static string Text(string text, string? name)
     {
         var trimmed = name?.Trim();
-        return string.IsNullOrEmpty(trimmed) ? text : text.Replace(trimmed, Name(trimmed), StringComparison.OrdinalIgnoreCase);
+        return string.IsNullOrEmpty(trimmed)
+            ? text
+            : System.Text.RegularExpressions.Regex.Replace(text, $@"(?<!\w){System.Text.RegularExpressions.Regex.Escape(trimmed)}(?!\w)", Name(trimmed));
     }
 }
