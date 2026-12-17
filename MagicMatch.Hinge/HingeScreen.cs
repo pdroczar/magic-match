@@ -102,13 +102,29 @@ public sealed class HingeScreen
                 : null,
             DiscoverTab = Find(n => Desc(n) == "Discover"),
             CloseButton = Find(n => Desc(n) == "Close"),
-            TipOk = nodes.Any(n => Attr(n, "resource-id").EndsWith(":id/dialog_secondary_button", StringComparison.Ordinal))
-                ? null
-                : Find(n => Attr(n, "resource-id").EndsWith(":id/dialog_primary_button", StringComparison.Ordinal) &&
-                            Attr(n, "text").Trim() is var t && (t.Equals("OK", StringComparison.OrdinalIgnoreCase) || t.Equals("Got it", StringComparison.OrdinalIgnoreCase))),
+            TipOk = TipOkOf(nodes),
             Texts = nodes.Select(TextOf).Where(t => t.Length > 0).ToList(),
             Fingerprint = string.Join("|", nodes.Where(n => TextOf(n).Length > 0).Select(n => $"{TextOf(n)}@{Attr(n, "bounds")}")),
         };
+    }
+
+    private static readonly string[] Upsell = ["Rose", "Boost", "Upgrade", "Subscribe", "HingeX", "Buy", "Purchase", "$"];
+
+    /// <summary>
+    /// The "OK" (or "Got it") of an informational notice: Hinge's dialog with a single primary button, or a Compose
+    /// notice ("Control which matches you hear from ... OK"). Never on anything with a second button or that sells something.
+    /// </summary>
+    private static Bounds? TipOkOf(List<XElement> nodes)
+    {
+        if (nodes.Any(n => Attr(n, "resource-id").EndsWith(":id/dialog_secondary_button", StringComparison.Ordinal)))
+            return null;
+        if (nodes.Any(n => Desc(n).StartsWith("Skip ", StringComparison.Ordinal)))
+            return null; // a card is on screen: nothing to acknowledge
+        if (nodes.Select(TextOf).Any(t => Upsell.Any(u => t.Contains(u, StringComparison.OrdinalIgnoreCase))))
+            return null;
+        var ok = nodes.FirstOrDefault(n => Attr(n, "text").Trim() is var t &&
+                                           (t.Equals("OK", StringComparison.OrdinalIgnoreCase) || t.Equals("Got it", StringComparison.OrdinalIgnoreCase)));
+        return ok is null ? null : Bounds.Parse(Attr(ok, "bounds"));
     }
 
     private static string TextOf(XElement n) => Attr(n, "text") is { Length: > 0 } t ? t : Desc(n);

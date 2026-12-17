@@ -260,6 +260,31 @@ public class HingeTests
         Assert.Null(HingeScreen.Parse(twoButtons).TipOk);
     }
 
+    private static readonly string NotificationsNotice = Dump(
+        N("android.widget.Button", "[0,136][1080,2337]", desc: "Close"),
+        N("android.widget.TextView", "[196,1135][884,1412]", text: "Control which matches you hear from"),
+        N("android.widget.TextView", "[196,1438][884,1681]", text: "We get it, notifications can be overwhelming."),
+        N("android.widget.TextView", "[509,1807][570,1858]", text: "OK"));
+
+    [Fact]
+    public async Task Taps_ok_on_a_notice_whose_close_covers_the_whole_screen()
+    {
+        var device = new FakeDevice(d => d.Taps.Count == 0 ? NotificationsNotice : d.Drags == 0 ? Top("Ana", "First") : Scrolled("Ana", "Second"));
+
+        var profile = await Page(device).CurrentAsync(CancellationToken.None);
+
+        Assert.Equal("Ana", profile!.Name);
+        Assert.Equal([(539, 1832)], device.Taps);
+    }
+
+    [Fact]
+    public void Never_acknowledges_a_notice_that_sells_something()
+    {
+        var rose = NotificationsNotice.Replace("Control which matches you hear from", "Send a Rose to stand out");
+
+        Assert.Null(HingeScreen.Parse(rose).TipOk);
+    }
+
     [Fact]
     public async Task An_empty_Discover_ends_the_run()
     {
