@@ -21,6 +21,14 @@ public sealed class BumbleOptions
     public int MaxProfilesPerExecution { get; init; } = 20;
     public DelayRange VoteDelayMs { get; init; } = new(2000, 6000);
 
+    /// <summary>Send an opener to new matches at the start of each run (BUMBLE_SEND_MESSAGES, on unless false).</summary>
+    public bool SendMessages { get; init; } = true;
+    public int MaxMessagesPerExecution { get; init; } = 10;
+    public DelayRange MessageDelayMs { get; init; } = new(3000, 8000);
+
+    /// <summary>Openers, one per line (BUMBLE_OPENERS_FILE, else ANDROID_OPENERS_FILE, else ~/.config/magic-match/openers.txt).</summary>
+    public string OpenersFile { get; init; } = Openers.DefaultPath;
+
     public static BumbleOptions FromEnvironment() => FromLookup(Environment.GetEnvironmentVariable);
 
     public static BumbleOptions FromLookup(Func<string, string?> lookup)
@@ -39,6 +47,10 @@ public sealed class BumbleOptions
             MaxLikesPerExecution = Math.Max(0, env.Int("BUMBLE_MAX_LIKES_PER_EXECUTION", defaults.MaxLikesPerExecution)),
             MaxProfilesPerExecution = Math.Max(1, env.Int("BUMBLE_MAX_PROFILES_PER_EXECUTION", defaults.MaxProfilesPerExecution)),
             VoteDelayMs = env.Range("BUMBLE_DELAY_VOTES", "MS", defaults.VoteDelayMs),
+            SendMessages = env.BoolDefaultTrue("BUMBLE_SEND_MESSAGES"),
+            MaxMessagesPerExecution = Math.Max(0, env.Int("BUMBLE_MAX_MESSAGES_PER_EXECUTION", defaults.MaxMessagesPerExecution)),
+            MessageDelayMs = env.Range("BUMBLE_DELAY_MESSAGES", "MS", defaults.MessageDelayMs),
+            OpenersFile = env.Str("BUMBLE_OPENERS_FILE") ?? env.Str("ANDROID_OPENERS_FILE") ?? defaults.OpenersFile,
         };
     }
 

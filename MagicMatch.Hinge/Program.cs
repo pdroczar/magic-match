@@ -32,6 +32,25 @@ var page = new AndroidHingePage(options, new Adb(options.Adb, options.Device), l
 
 try
 {
+    if (options.SendMessages)
+    {
+        var openers = Openers.Load(options.OpenersFile);
+        if (openers.IsEmpty)
+            logger.LogWarning("[HINGE] No openers in {File}: not messaging new matches.", options.OpenersFile);
+        else
+        {
+            try
+            {
+                await new HingeGreeter(new Adb(options.Adb, options.Device), openers, logger)
+                    .GreetAsync(options.MaxMessagesPerExecution, options.MessageDelayMs, options.DryRun, cts.Token);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogWarning("[HINGE] Messaging new matches failed: {Error}", ex.Message);
+            }
+        }
+    }
+
     await page.OpenAsync(cts.Token);
     await new HingeBot(options, page, logger).RunAsync(cts.Token);
     if (page.Matches > 0)

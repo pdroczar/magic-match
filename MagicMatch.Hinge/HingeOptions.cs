@@ -21,6 +21,14 @@ public sealed class HingeOptions
     public int MaxProfilesPerExecution { get; init; } = 30;
     public DelayRange VoteDelayMs { get; init; } = new(2000, 6000);
 
+    /// <summary>Send an opener to new matches at the start of each run (HINGE_SEND_MESSAGES, on unless false).</summary>
+    public bool SendMessages { get; init; } = true;
+    public int MaxMessagesPerExecution { get; init; } = 10;
+    public DelayRange MessageDelayMs { get; init; } = new(3000, 8000);
+
+    /// <summary>Openers, one per line (HINGE_OPENERS_FILE, else ANDROID_OPENERS_FILE, else ~/.config/magic-match/openers.txt).</summary>
+    public string OpenersFile { get; init; } = Openers.DefaultPath;
+
     public static HingeOptions FromEnvironment() => FromLookup(Environment.GetEnvironmentVariable);
 
     public static HingeOptions FromLookup(Func<string, string?> lookup)
@@ -39,6 +47,10 @@ public sealed class HingeOptions
             MaxLikesPerExecution = Math.Max(0, env.Int("HINGE_MAX_LIKES_PER_EXECUTION", defaults.MaxLikesPerExecution)),
             MaxProfilesPerExecution = Math.Max(1, env.Int("HINGE_MAX_PROFILES_PER_EXECUTION", defaults.MaxProfilesPerExecution)),
             VoteDelayMs = env.Range("HINGE_DELAY_VOTES", "MS", defaults.VoteDelayMs),
+            SendMessages = env.BoolDefaultTrue("HINGE_SEND_MESSAGES"),
+            MaxMessagesPerExecution = Math.Max(0, env.Int("HINGE_MAX_MESSAGES_PER_EXECUTION", defaults.MaxMessagesPerExecution)),
+            MessageDelayMs = env.Range("HINGE_DELAY_MESSAGES", "MS", defaults.MessageDelayMs),
+            OpenersFile = env.Str("HINGE_OPENERS_FILE") ?? env.Str("ANDROID_OPENERS_FILE") ?? defaults.OpenersFile,
         };
     }
 
