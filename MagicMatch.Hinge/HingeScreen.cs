@@ -52,6 +52,9 @@ public sealed class HingeScreen
     /// <summary>An "X" close button (content description "Close"), when there is one.</summary>
     public Bounds? CloseButton { get; private init; }
 
+    /// <summary>A polite decline on a promo sheet ("No thanks", "Not now", "Maybe later"), when there is one.</summary>
+    public Bounds? Decline { get; private init; }
+
     /// <summary>The "OK" of a one-button tip dialog ("See someone you're into? Send a like to help us learn your type.").</summary>
     public Bounds? TipOk { get; private init; }
 
@@ -103,6 +106,9 @@ public sealed class HingeScreen
             DiscoverTab = Find(n => Desc(n) == "Discover"),
             CloseButton = Find(n => Desc(n) == "Close"),
             TipOk = TipOkOf(nodes),
+            Decline = nodes.Any(n => Desc(n).StartsWith("Skip ", StringComparison.Ordinal))
+                ? null
+                : Find(n => Attr(n, "text").Trim() is "No thanks" or "No, thanks" or "Not now" or "Maybe later"),
             Texts = nodes.Select(TextOf).Where(t => t.Length > 0).ToList(),
             Fingerprint = string.Join("|", nodes.Where(n => TextOf(n).Length > 0).Select(n => $"{TextOf(n)}@{Attr(n, "bounds")}")),
         };

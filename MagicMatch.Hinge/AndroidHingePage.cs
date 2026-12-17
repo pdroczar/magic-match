@@ -225,6 +225,15 @@ public sealed class AndroidHingePage(
             return true;
         }
 
+        // A promo sheet ("Bring out your best using Prompt Feedback ... View feedback / No thanks"): decline it.
+        if (screen.Decline is { } decline)
+        {
+            logger.LogInformation("[HINGE] Declining \"{Title}\".", screen.Texts.FirstOrDefault(t => t.Length > 12) ?? "a promo");
+            await device.TapAsync(decline.CenterX, decline.CenterY, ct);
+            await _delay(TimeSpan.FromMilliseconds(1500), ct);
+            return true;
+        }
+
         // A one-button tip ("See someone you're into? Send a like to help us learn your type." OK): acknowledge it.
         if (screen.TipOk is { } ok)
         {
