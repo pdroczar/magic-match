@@ -80,7 +80,8 @@ public class HingeTests
         public Task TapAsync(int x, int y, CancellationToken ct) { Taps.Add((x, y)); return Task.CompletedTask; }
         public Task DragAsync(int x1, int y1, int x2, int y2, CancellationToken ct) { Drags++; return Task.CompletedTask; }
         public Task BackAsync(CancellationToken ct) { Backs++; return Task.CompletedTask; }
-        public Task<string> ShellAsync(string command, CancellationToken ct) => Task.FromResult("");
+        public Action<string>? OnShell { get; set; }
+        public Task<string> ShellAsync(string command, CancellationToken ct) { OnShell?.Invoke(command); return Task.FromResult(""); }
         public Task ScreenshotAsync(string path, CancellationToken ct) => Task.CompletedTask;
     }
 
@@ -300,6 +301,19 @@ public class HingeTests
 
         Assert.Equal("Ana", profile!.Name);
         Assert.Equal([(540, 2200)], device.Taps);
+    }
+
+    [Fact]
+    public async Task Restarts_the_app_when_only_a_stuck_sheet_layer_is_left()
+    {
+        var restarted = false;
+        var device = new FakeDevice(d => !restarted ? Dump(N("android.view.View", "[0,0][1080,2400]", desc: "Close sheet")) : d.Drags == 0 ? Top("Ana", "First") : Scrolled("Ana", "Second"));
+        device.OnShell = c => restarted |= c.StartsWith("am force-stop", StringComparison.Ordinal);
+
+        var profile = await Page(device).CurrentAsync(CancellationToken.None);
+
+        Assert.Equal("Ana", profile!.Name);
+        Assert.True(restarted);
     }
 
     [Fact]
