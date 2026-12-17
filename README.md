@@ -55,6 +55,8 @@ Error handling:
 
 The web token is short-lived, and the tinder.com tab refreshes (rotates) it in the background. If you keep that tab open after copying, the copied token can stop working within minutes and the bot gets `401`. Copy it, then close the tab.
 
+When a run gets `401`, the workflow opens an issue labelled `tinder-token`, assigned to the repo owner (GitHub notifies them), with these steps. The next good run closes it.
+
 Optional: from the Network tab, copy the `tinder-version` / `app-version` header into `TINDER_APP_VERSION` and your browser `User-Agent` into `TINDER_USER_AGENT`, so the requests match the web client.
 
 ## Configuration
@@ -95,7 +97,7 @@ It works the deck like a person: for the card on top it scrolls through the whol
 
 How a card is read (`CardReading`): the deck holds two card views and the UI dump does not say which is on top, so the card being read is the one that is scrolled. Each 600 px scroll is lined up with the previous frame by the block edges both frames share, so every block gets an absolute position and photos are counted once.
 
-In Bumble, women message first in matches with women, so this bot only votes (matches are logged).
+**Messages.** Bumble ended "Opening Moves" in December 2026: either person can write first, and you get one message to start. Before swiping, each run opens **Chats** and, for each match in the "Your matches" row (nobody wrote yet), checks the chat that opened is theirs and empty, types a random opener (see [Openers](#openers-bumble--hinge)), checks the typed text, sends and checks it went. Anything unexpected skips that match; messaging never stops the swiping. Chats where she already wrote are left to you.
 
 The schedule is shared with Hinge: see [Android schedule](#android-schedule-bumble--hinge).
 
@@ -106,6 +108,10 @@ The schedule is shared with Hinge: see [Android schedule](#android-schedule-bumb
 | `BUMBLE_MAX_LIKES_PER_EXECUTION` | `0` | Like cap per run (0 = none) |
 | `BUMBLE_MAX_PROFILES_PER_EXECUTION` | `20` | Cards per run (~50 s each) |
 | `BUMBLE_DELAY_VOTES_MIN_MS` / `_MAX_MS` | `2000` / `6000` | Pause after each vote |
+| `BUMBLE_SEND_MESSAGES` | `true` | Send an opener to new matches at the start of each run |
+| `BUMBLE_MAX_MESSAGES_PER_EXECUTION` | `10` | Openers per run |
+| `BUMBLE_DELAY_MESSAGES_MIN_MS` / `_MAX_MS` | `3000` / `8000` | Pause after each opener |
+| `BUMBLE_OPENERS_FILE` | `ANDROID_OPENERS_FILE`, else `~/.config/magic-match/openers.txt` | Openers file |
 | `BUMBLE_ADB`, `BUMBLE_DEVICE` | from `ANDROID_HOME`, – | Emulator plumbing |
 | `BUMBLE_MIN_AGE`, `BUMBLE_MAX_AGE`, `BUMBLE_MIN_PHOTOS`, `BUMBLE_MIN_NAME_LENGTH`, `BUMBLE_REQUIRE_BIO`, `BUMBLE_BIO_EXCLUDE_KEYWORDS` | the `TINDER_*` value | Filters (the app shows a city, not a distance: distance comes from Bumble's own filters) |
 
@@ -118,7 +124,9 @@ For the person on the Discover card it scrolls through the whole card (name, age
 - **like**: taps the heart on a photo or prompt and **Send like** with no comment. With HingeX the button reads "Send priority like". If Hinge offers "Send a Rose instead?", it taps **Send Like anyway**. It never sends a Rose;
 - **skip**: taps the card's own **Skip** button.
 
-A vote counts only once another card (or an empty Discover) is on screen. Unknown screens stop the run with a screenshot. Distance and age limits also live in the app (Dating Preferences), so keep them in line with the filters.
+A vote counts only once another card (or an empty Discover) is on screen. Unknown screens stop the run with a screenshot. Distance and age limits also live in the app (Dating Preferences), so keep them in line with the filters. Hinge does not show an incomplete profile (it needs six photos and three written prompts), so likes get no matches until the profile is complete.
+
+**Messages.** Before liking, each run opens **Matches** and, for each row marked **Start chat**, checks the chat that opened is theirs and still says "Start the chat with …", types a random opener (see [Openers](#openers-bumble--hinge)), checks the typed text, sends and checks it shows as sent. Anything unexpected skips that match. Chats already going are left to you.
 
 | Variable (in `hinge.env`) | Default | Meaning |
 | --- | --- | --- |
@@ -127,7 +135,15 @@ A vote counts only once another card (or an empty Discover) is on screen. Unknow
 | `HINGE_MAX_LIKES_PER_EXECUTION` | `0` | Like cap per run (0 = none) |
 | `HINGE_MAX_PROFILES_PER_EXECUTION` | `30` | Cards per run (~1 min each) |
 | `HINGE_DELAY_VOTES_MIN_MS` / `_MAX_MS` | `2000` / `6000` | Pause after each vote |
+| `HINGE_SEND_MESSAGES` | `true` | Send an opener to new matches at the start of each run |
+| `HINGE_MAX_MESSAGES_PER_EXECUTION` | `10` | Openers per run |
+| `HINGE_DELAY_MESSAGES_MIN_MS` / `_MAX_MS` | `3000` / `8000` | Pause after each opener |
+| `HINGE_OPENERS_FILE` | `ANDROID_OPENERS_FILE`, else `~/.config/magic-match/openers.txt` | Openers file |
 | `HINGE_MIN_AGE`, `HINGE_MAX_AGE`, `HINGE_MIN_NAME_LENGTH`, `HINGE_REQUIRE_BIO`, `HINGE_BIO_EXCLUDE_KEYWORDS` | the `BUMBLE_*`, then `TINDER_*` value | Filters |
+
+## Openers (Bumble + Hinge)
+
+`~/.config/magic-match/openers.txt`: one opener per line, `{{NAME}}` is replaced by her name, one line is picked at random per match; blank lines and lines starting with `#` are ignored. The emulator types through `adb shell input text`, which only takes plain ASCII, so emoji and other symbols are dropped (and `—` becomes `-`): write the openers without them. With no file (or an empty one) the bots send nothing.
 
 ## Android schedule (Bumble + Hinge)
 

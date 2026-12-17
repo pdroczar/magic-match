@@ -67,7 +67,12 @@ public sealed class HingeGreeter(
     private async Task<bool> SendInChatAsync(string name, bool dryRun, CancellationToken ct)
     {
         var chat = Parse(await device.DumpAsync(ct));
-        if (!Nodes(chat).Any(n => Attr(n, "text") == name && Bounds.Parse(Attr(n, "bounds")).Top < 300))
+        for (var i = 0; i < 3 && !IsChatOf(chat, name); i++) // the chat may still be opening
+        {
+            await _delay(TimeSpan.FromSeconds(2), ct);
+            chat = Parse(await device.DumpAsync(ct));
+        }
+        if (!IsChatOf(chat, name))
             return Skip(name, "the chat that opened is not theirs");
         if (!Nodes(chat).Any(n => Attr(n, "text").Equals($"Start the chat with {name}", StringComparison.OrdinalIgnoreCase)))
             return Skip(name, "the chat already has messages");
@@ -107,6 +112,9 @@ public sealed class HingeGreeter(
         logger.LogInformation("[HINGE] Messaged {Name}: {Message}", LogMask.Name(name), LogMask.Text(message, name));
         return true;
     }
+
+    private static bool IsChatOf(XElement chat, string name) =>
+        Nodes(chat).Any(n => Attr(n, "text") == name && Bounds.Parse(Attr(n, "bounds")).Top < 300);
 
     private bool Skip(string name, string why)
     {

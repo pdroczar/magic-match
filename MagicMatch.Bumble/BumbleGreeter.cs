@@ -64,7 +64,12 @@ public sealed partial class BumbleGreeter(
     private async Task<Outcome> SendInChatAsync(string name, bool dryRun, CancellationToken ct)
     {
         var chat = Parse(await device.DumpAsync(ct));
-        if (Id(chat, "chatToolbar_title") is not { } title || Attr(title, "text") != name)
+        for (var i = 0; i < 3 && !IsChatOf(chat, name); i++) // the chat may still be opening
+        {
+            await _delay(TimeSpan.FromSeconds(2), ct);
+            chat = Parse(await device.DumpAsync(ct));
+        }
+        if (!IsChatOf(chat, name))
             return Skip(name, "the chat that opened is not theirs");
         if (Id(chat, "chatInput_text") is not { } input)
             return Skip(name, "no message box");
@@ -106,6 +111,9 @@ public sealed partial class BumbleGreeter(
         logger.LogInformation("[BUMBLE] Messaged {Name}: {Message}", LogMask.Name(name), LogMask.Text(message, name));
         return Outcome.Sent;
     }
+
+    private static bool IsChatOf(XElement chat, string name) =>
+        Id(chat, "chatToolbar_title") is { } title && Attr(title, "text") == name;
 
     private Outcome Skip(string name, string why)
     {

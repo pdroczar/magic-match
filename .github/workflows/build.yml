@@ -36,6 +36,7 @@ jobs:
     permissions:
       actions: write   # read: guard; write: chain the next run
       contents: read
+      issues: write    # open / close the "Tinder token expired" alert
 
     steps:
       - name: Record start
@@ -91,8 +92,11 @@ jobs:
         run: dotnet build MagicMatch.Tinder/MagicMatch.Tinder.csproj --configuration Release --no-restore
 
       - name: Run
+        id: run
         if: steps.guard.outputs.skip != 'true'
-        run: dotnet run --project ./MagicMatch.Tinder/MagicMatch.Tinder.csproj --configuration Release --no-build
+        run: |
+          set -o pipefail
+          dotnet run --project ./MagicMatch.Tinder/MagicMatch.Tinder.csproj --configuration Release --no-build 2>&1 | tee "$RUNNER_TEMP/run.log"
         env:
           ENVIRONMENT: ${{ vars.ENVIRONMENT }}
           TINDER_DRY_RUN: ${{ inputs.dry_run || vars.TINDER_DRY_RUN }}
@@ -124,6 +128,36 @@ jobs:
           TINDER_DELAY_MATCHES_MAX_MS: ${{ vars.TINDER_DELAY_MATCHES_MAX_MS }}
           TINDER_DELAY_BETWEEN_EXECUTIONS_MIN_MINUTES: ${{ vars.TINDER_DELAY_BETWEEN_EXECUTIONS_MIN_MINUTES }}
           TINDER_DELAY_BETWEEN_EXECUTIONS_MAX_MINUTES: ${{ vars.TINDER_DELAY_BETWEEN_EXECUTIONS_MAX_MINUTES }}
+
+      # A 401 means the token expired: open one issue assigned to the owner (GitHub notifies them by app and email).
+      # The next successful run closes it.
+      - name: Alert when the Tinder token expired
+        if: failure() && steps.run.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          grep -q "401 Unauthorized" "$RUNNER_TEMP/run.log" || exit 0
+          open=$(gh issue list -R "$GITHUB_REPOSITORY" --label tinder-token --state open --json number --jq length)
+          if [ "$open" -gt 0 ]; then echo "Alert already open."; exit 0; fi
+          gh label create tinder-token -R "$GITHUB_REPOSITORY" --color D93F0B --description "Tinder token expired" 2>/dev/null || true
+          gh issue create -R "$GITHUB_REPOSITORY" --label tinder-token --assignee "$GITHUB_REPOSITORY_OWNER" \
+            --title "Tinder token expirou: o robô do Tinder parou" \
+            --body "O Tinder respondeu 401 (token expirado) no run $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID e o robô parou.
+
+          1. Abra tinder.com, copie \`TinderWeb/APIToken\` (Local Storage) e feche a aba.
+          2. \`gh secret set TINDER_AUTH_TOKEN -R $GITHUB_REPOSITORY --env production\` (cole o token).
+          3. \`gh workflow run build.yml -R $GITHUB_REPOSITORY --ref main -f chained=true\`
+
+          Esta issue fecha sozinha no próximo run que der certo."
+
+      - name: Close the token alert after a good run
+        if: success() && steps.run.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for n in $(gh issue list -R "$GITHUB_REPOSITORY" --label tinder-token --state open --json number --jq '.[].number'); do
+            gh issue close "$n" -R "$GITHUB_REPOSITORY" --comment "Token novo funcionando: o robô do Tinder voltou (run $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)."
+          done
 
       # The main loop: every successful run starts the next one, (BOT_MIN_GAP_MINUTES + 1)
       # minutes after it began. workflow_dispatch from GITHUB_TOKEN is allowed to start runs.
