@@ -285,6 +285,23 @@ public class HingeTests
         Assert.Null(HingeScreen.Parse(rose).TipOk);
     }
 
+    private static readonly string PromptFeedbackSheet = Dump(
+        N("android.view.View", "[0,0][1080,607]", desc: "Close sheet"),
+        N("android.widget.TextView", "[89,1483][991,1670]", text: "Bring out your best using Prompt Feedback"),
+        N("android.widget.TextView", "[399,2018][681,2069]", text: "View feedback"),
+        N("android.widget.TextView", "[444,2175][636,2226]", text: "No thanks"));
+
+    [Fact]
+    public async Task Says_no_thanks_to_a_promo_sheet_and_never_opens_it()
+    {
+        var device = new FakeDevice(d => d.Taps.Count == 0 ? PromptFeedbackSheet : d.Drags == 0 ? Top("Ana", "First") : Scrolled("Ana", "Second"));
+
+        var profile = await Page(device).CurrentAsync(CancellationToken.None);
+
+        Assert.Equal("Ana", profile!.Name);
+        Assert.Equal([(540, 2200)], device.Taps);
+    }
+
     [Fact]
     public async Task An_empty_Discover_ends_the_run()
     {
