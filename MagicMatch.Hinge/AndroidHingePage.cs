@@ -18,11 +18,13 @@ public sealed class AndroidHingePage(
     private const int MaxScrollsPerCard = 25;
     private const int SettleChecks = 6;
     private const int MaxRetriesPerRun = 3;
+    private const int MaxRestartsPerRun = 2;
 
     private readonly Func<TimeSpan, CancellationToken, Task> _delay = delay ?? Task.Delay;
     private HingeProfile? _current;
     private HingeScreen? _last;
     private int _retries;
+    private int _restarts;
 
     public int Matches { get; private set; }
 
@@ -222,6 +224,18 @@ public sealed class AndroidHingePage(
             logger.LogInformation("[HINGE] It's a match!");
             await device.BackAsync(ct);
             await _delay(TimeSpan.FromMilliseconds(1500), ct);
+            return true;
+        }
+
+        // An empty "Close sheet" layer that taps and Back cannot close: restart the app (a couple of times per run).
+        if (screen.StuckSheet && _restarts < MaxRestartsPerRun)
+        {
+            _restarts++;
+            logger.LogInformation("[HINGE] A stuck sheet covers the screen: restarting the app.");
+            await device.ShellAsync($"am force-stop {HingeScreen.Package}", ct);
+            await _delay(TimeSpan.FromSeconds(1), ct);
+            await device.ShellAsync($"monkey -p {HingeScreen.Package} -c android.intent.category.LAUNCHER 1", ct);
+            await _delay(TimeSpan.FromSeconds(8), ct);
             return true;
         }
 

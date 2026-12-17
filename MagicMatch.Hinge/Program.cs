@@ -32,6 +32,7 @@ var page = new AndroidHingePage(options, new Adb(options.Adb, options.Device), l
 
 try
 {
+    await page.OpenAsync(cts.Token); // clears popups first, so messaging starts from the app's main screen
     if (options.SendMessages)
     {
         var openers = Openers.Load(options.OpenersFile);

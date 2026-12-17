@@ -52,6 +52,9 @@ public sealed class HingeScreen
     /// <summary>An "X" close button (content description "Close"), when there is one.</summary>
     public Bounds? CloseButton { get; private init; }
 
+    /// <summary>Only an invisible full-screen "Close sheet" layer is left (a sheet closed under it): the app needs a restart.</summary>
+    public bool StuckSheet { get; private init; }
+
     /// <summary>A polite decline on a promo sheet ("No thanks", "Not now", "Maybe later"), when there is one.</summary>
     public Bounds? Decline { get; private init; }
 
@@ -106,6 +109,7 @@ public sealed class HingeScreen
             DiscoverTab = Find(n => Desc(n) == "Discover"),
             CloseButton = Find(n => Desc(n) == "Close"),
             TipOk = TipOkOf(nodes),
+            StuckSheet = nodes.Select(TextOf).Where(t => t.Length > 0).ToList() is ["Close sheet"],
             Decline = nodes.Any(n => Desc(n).StartsWith("Skip ", StringComparison.Ordinal))
                 ? null
                 : Find(n => Attr(n, "text").Trim() is "No thanks" or "No, thanks" or "Not now" or "Maybe later"),
