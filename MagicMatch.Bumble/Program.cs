@@ -32,6 +32,25 @@ var page = new AndroidBumblePage(options, new Adb(options.Adb, options.Device), 
 
 try
 {
+    if (options.SendMessages)
+    {
+        var openers = Openers.Load(options.OpenersFile);
+        if (openers.IsEmpty)
+            logger.LogWarning("[BUMBLE] No openers in {File}: not messaging new matches.", options.OpenersFile);
+        else
+        {
+            try
+            {
+                await new BumbleGreeter(new Adb(options.Adb, options.Device), openers, logger)
+                    .GreetAsync(options.MaxMessagesPerExecution, options.MessageDelayMs, options.DryRun, cts.Token);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogWarning("[BUMBLE] Messaging new matches failed: {Error}", ex.Message);
+            }
+        }
+    }
+
     await page.OpenAsync(cts.Token);
     await new BumbleBot(options, page, logger).RunAsync(cts.Token);
     if (page.Matches > 0)
