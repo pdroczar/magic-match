@@ -91,9 +91,9 @@ public sealed class HingeScreen
         return new HingeScreen
         {
             ForegroundPackage = nodes.Select(n => Attr(n, "package")).FirstOrDefault(p => p.Length > 0),
-            Name = skip is null ? null : Desc(skip)["Skip ".Length..],
+            Name = skip is null ? null : Desc(skip)["Skip ".Length..].Trim(),
             Skip = skip is null ? null : Bounds.Parse(Attr(skip, "bounds")),
-            AtTop = skip is not null && nodes.Any(n => Attr(n, "text") == Desc(skip)["Skip ".Length..]),
+            AtTop = skip is not null && nodes.Any(n => Attr(n, "text").Trim() == Desc(skip)["Skip ".Length..].Trim()),
             Card = card is null ? null : Bounds.Parse(Attr(card, "bounds")),
             LikeButtons = nodes.Where(n => Attr(n, "class") == "android.widget.Button" && Desc(n).StartsWith("Like ", StringComparison.Ordinal)).Select(n => Bounds.Parse(Attr(n, "bounds"))).ToList(),
             Prompts = nodes.Select(Desc).Where(d => d.StartsWith("Prompt: ", StringComparison.Ordinal)).ToList(),
