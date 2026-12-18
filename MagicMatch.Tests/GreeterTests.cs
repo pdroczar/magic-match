@@ -195,6 +195,33 @@ public class GreeterTests
     }
 
     [Fact]
+    public async Task Hinge_handles_a_trailing_space_in_the_name()
+    {
+        var device = new FakeDevice(d =>
+            d.Backs > 0 ? HingeMatches() :
+            d.Taps.Count == 0 ? HingeMatches("Ana ") :
+            d.Taps.Count < 3 ? (d.Typed ? HingeChat("Ana ", box: Expected) : HingeChat("Ana ")) :
+            HingeChat("Ana ", empty: false, sent: Expected));
+
+        Assert.Equal(1, await Hinge(device).GreetAsync(10, NoPause, dryRun: false, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Hinge_leaves_a_match_with_a_note_for_a_personal_reply()
+    {
+        var note = Dump(H,
+            N(H, "android.widget.TextView", "[200,1202][881,1283]", text: "You matched with Ana"),
+            N(H, "android.widget.TextView", "[126,1304][954,1421]", text: "Ana has something to share with you before you start chatting."),
+            N(H, "android.widget.TextView", "[490,1615][653,1660]", text: "View note"),
+            N(H, "android.widget.TextView", "[474,2006][607,2057]", text: "Cancel"));
+        var device = new FakeDevice(d => d.Backs > 0 ? HingeMatches() : d.Taps.Count == 0 ? HingeMatches("Ana") : note);
+
+        Assert.Equal(0, await Hinge(device).GreetAsync(10, NoPause, dryRun: false, CancellationToken.None));
+        Assert.False(device.Typed);
+        Assert.Equal((540, 2031), device.Taps[1]); // Cancel, not View note
+    }
+
+    [Fact]
     public void Hinge_reads_only_rows_marked_start_chat()
     {
         var screen = System.Xml.Linq.XDocument.Parse(HingeMatches("Ana", "Carla")).Root!;

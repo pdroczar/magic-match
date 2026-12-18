@@ -67,14 +67,23 @@ public sealed class HingeGreeter(
     private async Task<bool> SendInChatAsync(string name, bool dryRun, CancellationToken ct)
     {
         var chat = Parse(await device.DumpAsync(ct));
-        for (var i = 0; i < 3 && !IsChatOf(chat, name); i++) // the chat may still be opening
+        for (var i = 0; i < 3 && !IsChatOf(chat, name) && NoteCancel(chat) is null; i++) // the chat may still be opening
         {
             await _delay(TimeSpan.FromSeconds(2), ct);
             chat = Parse(await device.DumpAsync(ct));
         }
+        if (NoteCancel(chat) is { } cancel)
+        {
+            // "{name} has something to share with you before you start chatting": her note often asks something
+            // (kids, long distance), so a canned opener would not fit. Leave it for a personal reply.
+            var b = Bounds.Parse(Attr(cancel, "bounds"));
+            await device.TapAsync(b.CenterX, b.CenterY, ct);
+            await _delay(TimeSpan.FromSeconds(1), ct);
+            return Skip(name, "she left a note, so it needs a personal reply");
+        }
         if (!IsChatOf(chat, name))
             return Skip(name, "the chat that opened is not theirs");
-        if (!Nodes(chat).Any(n => Attr(n, "text").Equals($"Start the chat with {name}", StringComparison.OrdinalIgnoreCase)))
+        if (!Nodes(chat).Any(n => Attr(n, "text").Trim().Equals($"Start the chat with {name}", StringComparison.OrdinalIgnoreCase)))
             return Skip(name, "the chat already has messages");
         if (Nodes(chat).FirstOrDefault(n => Attr(n, "class") == "android.widget.EditText") is not { } input)
             return Skip(name, "no message box");
@@ -113,8 +122,15 @@ public sealed class HingeGreeter(
         return true;
     }
 
+    // Hinge sometimes keeps a trailing space on names ("Sunita "), in the header and in "Start the chat with …".
     private static bool IsChatOf(XElement chat, string name) =>
-        Nodes(chat).Any(n => Attr(n, "text") == name && Bounds.Parse(Attr(n, "bounds")).Top < 300);
+        Nodes(chat).Any(n => Attr(n, "text").Trim() == name && Bounds.Parse(Attr(n, "bounds")).Top < 300);
+
+    /// <summary>The Cancel button of the sheet Hinge shows before the chat when the match left a note.</summary>
+    private static XElement? NoteCancel(XElement screen) =>
+        Nodes(screen).Any(n => Attr(n, "text").Contains("has something to share with you", StringComparison.OrdinalIgnoreCase))
+            ? Nodes(screen).FirstOrDefault(n => Attr(n, "text") == "Cancel")
+            : null;
 
     private bool Skip(string name, string why)
     {
