@@ -91,7 +91,8 @@ public class TinderAppTests
         public Task TapAsync(int x, int y, CancellationToken ct) { Taps.Add((x, y)); return Task.CompletedTask; }
         public Task DragAsync(int x1, int y1, int x2, int y2, CancellationToken ct) { Drags++; return Task.CompletedTask; }
         public Task BackAsync(CancellationToken ct) { Backs++; return Task.CompletedTask; }
-        public Task<string> ShellAsync(string command, CancellationToken ct) => Task.FromResult("");
+        public Action<string>? OnShell { get; init; }
+        public Task<string> ShellAsync(string command, CancellationToken ct) { OnShell?.Invoke(command); return Task.FromResult(""); }
         public Task ScreenshotAsync(string path, CancellationToken ct) => Task.CompletedTask;
     }
 
@@ -267,11 +268,68 @@ public class TinderAppTests
             N("newMatchesRecyclerView", "[0,555][1080,974]", children:
                 N("newMatchRowContainer", "[22,566][271,963]", children:
                     N("fastMatchLikesCountContainer", "[22,904][271,963]", children: N("fastMatchLikesCount", "[99,907][193,960]", text: "Likes"))) +
-                N("newMatchRowContainer", "[293,566][542,963]", children: N("matchName", "[330,904][500,960]", text: "Ana"))))).Root!;
+                N("", "[293,566][542,961]", children: N("newMatchAvatarAndNameContainer", "[295,566][541,961]", children:
+                    N("matchNameContainer", "[295,908][541,961]", desc: "Ana", children: N("matchName", "[342,908][484,961]", text: "Ana"))))))).Root!;
 
         var matches = TinderGreeter.NewMatches(screen);
 
-        Assert.Equal([new TinderGreeter.NewMatch("Ana", new Bounds(293, 566, 542, 963))], matches);
+        Assert.Equal([new TinderGreeter.NewMatch("Ana", new Bounds(295, 566, 541, 961))], matches);
+    }
+
+    /// <summary>An empty chat that behaves like the app: the first letter and the second line move the focus off the box.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)] // the box never gets the focus back: nothing may be sent
+    public async Task Greets_a_new_match_though_the_box_drops_the_focus(bool refocuses)
+    {
+        const string message = "Hey Ana! Beach or pool?";
+        string text = "", sent = "";
+        bool inChat = false, focused = false, everTyped = false;
+        var strays = 0;
+        var taps = 0;
+        var device = new FakeDevice(d =>
+        {
+            for (; taps < d.Taps.Count; taps++)
+            {
+                var (x, y) = d.Taps[taps];
+                if (!inChat) inChat = x is > 295 and < 541 && y is > 566 and < 961;
+                else if (y < 250) { inChat = false; focused = false; }
+                else if (x > 898 && text.Length > 0) { sent = text; text = ""; }
+                else if (y > 2200) focused = !everTyped || refocuses;
+            }
+            if (!inChat)
+                return Dump(N("newMatchesRecyclerView", "[0,555][553,974]", children: sent.Length > 0 ? "" :
+                        N("newMatchAvatarAndNameContainer", "[295,566][541,961]", children: N("matchName", "[342,908][484,961]", text: "Ana"))),
+                    N("navigation_bar_item_large_label_view", "[718,2285][794,2324]", text: "Chat"));
+            var input = N("textMessageInput", text.Length > 0 ? "[147,2214][898,2312]" : "[147,2218][1059,2316]", text: text)
+                .Replace("<node ", $"<node focused=\"{(focused ? "true" : "false")}\" ");
+            return Dump(N("navigationView", "[0,85][158,243]", desc: "Exit chat"), N("textViewName", "[306,127][491,201]", text: "Ana"),
+                N("emptyChatTitle", "[95,828][985,903]", text: "You matched with Ana"),
+                sent.Length > 0 ? N("chatTextMessageContent", "[300,1900][1000,2000]", text: sent) : "",
+                input, text.Length > 0 ? N("textMessageSendButton", "[898,2211][1059,2316]", text: "Send") : "");
+        })
+        {
+            OnShell = c =>
+            {
+                if (!c.StartsWith("input text '")) return;
+                var typed = c["input text '".Length..^1].Replace("%s", " ");
+                if (!focused) { strays++; return; }
+                foreach (var ch in typed)
+                {
+                    if (!focused) { strays += ch == ' ' ? 1 : 0; continue; } // a stray space opens her profile
+                    text += ch;
+                    if (text.Length is 1 or 14) { everTyped = true; focused = false; } // Send appears; a second line
+                }
+            }
+        };
+        var openers = Openers.Parse(message.Replace("Ana", "{{NAME}}"));
+
+        var count = await new TinderGreeter(device, openers, NullLogger.Instance, (_, _) => Task.CompletedTask)
+            .GreetAsync(10, new DelayRange(0, 0), dryRun: false, CancellationToken.None);
+
+        Assert.Equal(refocuses ? 1 : 0, count);
+        Assert.Equal(refocuses ? message : "", sent);
+        Assert.Equal(0, strays);
     }
 
     [Fact]

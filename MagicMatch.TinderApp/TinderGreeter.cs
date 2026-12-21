@@ -62,7 +62,9 @@ public sealed class TinderGreeter(
                 await _delay(TimeSpan.FromMilliseconds(pause.Next()), ct);
         }
 
-        if (tried.Count > 0)
+        if (tried.Count == 0)
+            logger.LogInformation("[TINDER] No new matches to message.");
+        else
             logger.LogInformation("[TINDER] Messages sent: {Sent} to {Tried} new match(es){DryRun}.", sent, tried.Count, dryRun ? " (dry run)" : "");
         return sent;
     }
@@ -91,17 +93,16 @@ public sealed class TinderGreeter(
             return false;
         }
 
-        var box = Bounds.Parse(Attr(input, "bounds"));
-        await device.TapAsync(box.CenterX, box.CenterY, ct);
-        await _delay(TimeSpan.FromMilliseconds(800), ct);
-        await device.ShellAsync(Openers.InputTextCommand(message), ct);
-        await _delay(TimeSpan.FromMilliseconds(1200), ct);
-
-        var typed = Parse(await device.DumpAsync(ct));
-        if (Nodes(typed).FirstOrDefault(n => Id(n) == "textMessageInput") is not { } filled || Attr(filled, "text").Trim() != message)
-            return Skip(name, "the text in the box is not the opener");
-        if (Nodes(typed).FirstOrDefault(n => Id(n) == "textMessageSendButton") is not { } send)
+        if (await TypeAsync(message, Bounds.Parse(Attr(input, "bounds")), ct) is { } problem)
+        {
+            await ClearDraftAsync(message.Length, ct);
+            return Skip(name, problem);
+        }
+        if (Nodes(Parse(await device.DumpAsync(ct))).FirstOrDefault(n => Id(n) == "textMessageSendButton") is not { } send)
+        {
+            await ClearDraftAsync(message.Length, ct);
             return Skip(name, "no send button");
+        }
 
         var button = Bounds.Parse(Attr(send, "bounds"));
         await device.TapAsync(button.CenterX, button.CenterY, ct);
@@ -114,6 +115,66 @@ public sealed class TinderGreeter(
         logger.LogInformation("[TINDER] Messaged {Name}: {Message}", LogMask.Name(name), LogMask.Text(message, name));
         return true;
     }
+
+    /// <summary>
+    /// Types the message and checks the box holds exactly that. In an empty chat the focus jumps to her photo whenever
+    /// the box changes size (the first letter, each new line), and a space typed then would "click" the photo and open
+    /// her profile. So it types one word at a time, continues from what the box really holds, and never types without
+    /// the focus. Returns null when typed, else what went wrong.
+    /// </summary>
+    private async Task<string?> TypeAsync(string message, Bounds box, CancellationToken ct)
+    {
+        await device.TapAsync(box.CenterX, box.CenterY, ct);
+        await _delay(TimeSpan.FromSeconds(1), ct);
+        if (await InputAsync(ct) is not { } input || !IsFocused(input) || Attr(input, "text").Length > 0)
+            return "the message box is not ready, or already has text";
+
+        var typed = 0;
+        for (var step = 0; step < 2 * message.Split(' ').Length + 5; step++)
+        {
+            // One letter first, then up to the next space: a word never holds a space after its first character.
+            var end = typed == 0 ? 1 : message.IndexOf(' ', typed + 1);
+            if (end < 0) end = message.Length;
+            await device.ShellAsync(Openers.InputTextCommand(message[typed..end]), ct);
+            await _delay(TimeSpan.FromMilliseconds(400), ct);
+
+            if (await InputAsync(ct) is not { } now || !message.StartsWith(Attr(now, "text"), StringComparison.Ordinal))
+                return $"the text in the box is not the opener (after {typed} of {message.Length} characters)";
+            typed = Attr(now, "text").Length;
+            if (typed == message.Length)
+                return null;
+            if (!IsFocused(now) && !await RefocusAsync(now, ct))
+                return "the box did not get the focus back";
+        }
+        return $"only {typed} of {message.Length} characters went into the box";
+    }
+
+    /// <summary>Taps the box and puts the cursor at the very end (a tap in a two-line box lands mid-text).</summary>
+    private async Task<bool> RefocusAsync(XElement input, CancellationToken ct)
+    {
+        var b = Bounds.Parse(Attr(input, "bounds"));
+        await device.TapAsync(b.CenterX, b.CenterY, ct);
+        await _delay(TimeSpan.FromMilliseconds(800), ct);
+        if (await InputAsync(ct) is not { } again || !IsFocused(again))
+            return false;
+        await device.ShellAsync("input keycombination KEYCODE_CTRL_LEFT KEYCODE_MOVE_END", ct);
+        return true;
+    }
+
+    /// <summary>Removes a half-typed opener, so it is not in the way next time. Only while the box has the focus.</summary>
+    private async Task ClearDraftAsync(int length, CancellationToken ct)
+    {
+        if (await InputAsync(ct) is not { } input || Attr(input, "text").Length == 0)
+            return;
+        if (!await RefocusAsync(input, ct))
+            return;
+        await device.ShellAsync("input keyevent " + string.Join(' ', Enumerable.Repeat("KEYCODE_DEL", length + 1)), ct);
+    }
+
+    private async Task<XElement?> InputAsync(CancellationToken ct) =>
+        Nodes(Parse(await device.DumpAsync(ct))).FirstOrDefault(n => Id(n) == "textMessageInput");
+
+    private static bool IsFocused(XElement n) => Attr(n, "focused") == "true";
 
     private static bool IsChatOf(XElement chat, string name) =>
         Nodes(chat).Any(n => Id(n) == "textViewName" && Attr(n, "text").Trim() == name);
@@ -181,7 +242,8 @@ public sealed class TinderGreeter(
     public static IReadOnlyList<NewMatch> NewMatches(XElement screen)
     {
         var result = new List<NewMatch>();
-        foreach (var tile in Nodes(screen).Where(n => Id(n) == "newMatchRowContainer"))
+        // The row's "Likes" tile is a newMatchRowContainer; the matches are newMatchAvatarAndNameContainer.
+        foreach (var tile in Nodes(screen).Where(n => Id(n) is "newMatchAvatarAndNameContainer" or "newMatchRowContainer"))
         {
             var inner = tile.Descendants("node").ToList();
             if (inner.Any(n => Id(n) is "fastMatchLikesCountContainer" or "fastMatchLikesCount"))
