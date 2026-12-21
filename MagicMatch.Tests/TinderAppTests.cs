@@ -267,11 +267,12 @@ public class TinderAppTests
             N("newMatchesRecyclerView", "[0,555][1080,974]", children:
                 N("newMatchRowContainer", "[22,566][271,963]", children:
                     N("fastMatchLikesCountContainer", "[22,904][271,963]", children: N("fastMatchLikesCount", "[99,907][193,960]", text: "Likes"))) +
-                N("newMatchRowContainer", "[293,566][542,963]", children: N("matchName", "[330,904][500,960]", text: "Ana"))))).Root!;
+                N("", "[293,566][542,961]", children: N("newMatchAvatarAndNameContainer", "[295,566][541,961]", children:
+                    N("matchNameContainer", "[295,908][541,961]", desc: "Ana", children: N("matchName", "[342,908][484,961]", text: "Ana"))))))).Root!;
 
         var matches = TinderGreeter.NewMatches(screen);
 
-        Assert.Equal([new TinderGreeter.NewMatch("Ana", new Bounds(293, 566, 542, 963))], matches);
+        Assert.Equal([new TinderGreeter.NewMatch("Ana", new Bounds(295, 566, 541, 961))], matches);
     }
 
     [Fact]

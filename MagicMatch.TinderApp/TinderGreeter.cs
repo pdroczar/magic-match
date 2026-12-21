@@ -62,7 +62,9 @@ public sealed class TinderGreeter(
                 await _delay(TimeSpan.FromMilliseconds(pause.Next()), ct);
         }
 
-        if (tried.Count > 0)
+        if (tried.Count == 0)
+            logger.LogInformation("[TINDER] No new matches to message.");
+        else
             logger.LogInformation("[TINDER] Messages sent: {Sent} to {Tried} new match(es){DryRun}.", sent, tried.Count, dryRun ? " (dry run)" : "");
         return sent;
     }
@@ -181,7 +183,8 @@ public sealed class TinderGreeter(
     public static IReadOnlyList<NewMatch> NewMatches(XElement screen)
     {
         var result = new List<NewMatch>();
-        foreach (var tile in Nodes(screen).Where(n => Id(n) == "newMatchRowContainer"))
+        // The row's "Likes" tile is a newMatchRowContainer; the matches are newMatchAvatarAndNameContainer.
+        foreach (var tile in Nodes(screen).Where(n => Id(n) is "newMatchAvatarAndNameContainer" or "newMatchRowContainer"))
         {
             var inner = tile.Descendants("node").ToList();
             if (inner.Any(n => Id(n) is "fastMatchLikesCountContainer" or "fastMatchLikesCount"))
