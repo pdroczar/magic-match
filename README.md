@@ -187,7 +187,7 @@ workflow), so the two do not swipe the same account at once.
 
 ## Android schedule (Bumble + Hinge + Tinder)
 
-One launchd job checks every 5 minutes and starts a pass once `ANDROID_MIN_GAP_MINUTES` (default 19) have passed since the last one started, so about every 20 minutes. Each pass runs **one** app, taking turns, since both share the emulator. (A plain 20-minute launchd interval drops the ticks that land while a pass is still running.) It starts a windowless emulator when none is running, pins its GPS before every pass, and stops the emulator off-hours.
+One launchd job checks every minute and starts a pass once `ANDROID_MIN_GAP_MINUTES` (default 9) have passed since the last one started, so about every 10 minutes. Each pass runs **one** app, taking turns, since they share the emulator, and stops after `ANDROID_PASS_MINUTES` (default 9): with three apps, each one comes back about every 30 minutes. (A plain 10-minute launchd interval would drop the ticks that land while a pass is still running.) It starts a windowless emulator when none is running, pins its GPS before every pass, and stops the emulator off-hours.
 
 ```bash
 scripts/android-install.sh            # writes ~/.config/magic-match/{bumble,hinge}.env on first run
@@ -201,7 +201,8 @@ Logs: `~/Library/Logs/magic-match/bumble.log`, `hinge.log`, `tinder.log` (each a
 | `ANDROID_ACTIVE_HOURS` / `ANDROID_TIMEZONE` | – / `America/New_York` | Window like `8-1` (wraps midnight); outside it runs are idle |
 | `ANDROID_LOCATION` | – (required) | Emulator GPS as `lat,lon`, set before every run. A fresh emulator sits in Mountain View, CA, and the apps move the account there |
 | `ANDROID_AVD` | `bumble` | The emulator to start |
-| `ANDROID_MIN_GAP_MINUTES` | `19` | Minutes between pass starts |
+| `ANDROID_MIN_GAP_MINUTES` | `9` | Minutes between pass starts |
+| `ANDROID_PASS_MINUTES` | `9` | Longest a pass may use the emulator (1–60) before the next app's turn |
 
 The older `BUMBLE_ACTIVE_HOURS`, `BUMBLE_TIMEZONE`, `BUMBLE_LOCATION` and `BUMBLE_AVD` names still work.
 

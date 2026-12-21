@@ -1,5 +1,5 @@
 #!/bin/bash
-# One pass of the Android bots on the local emulator, every ~20 minutes (launchd checks every 5; see android-install.sh).
+# One pass of the Android bots on the local emulator, every ~10 minutes (launchd checks every minute; see android-install.sh).
 # Bumble, Hinge and Tinder share the one emulator, so each pass runs ONE of them, taking turns.
 #
 # Config (KEY=value lines, all optional files):
@@ -8,7 +8,7 @@
 #   ~/.config/magic-match/tinder.env   TINDER_* filters (unset ones fall back to BUMBLE_*), TINDER_SCHEDULE_ENABLED.
 #                                      Local only: the GitHub Actions Tinder bot keeps its own variables.
 # Emulator-wide (in either file): ANDROID_ACTIVE_HOURS (e.g. 8-1), ANDROID_TIMEZONE, ANDROID_LOCATION=lat,lon for the
-# emulator's GPS. The older BUMBLE_ACTIVE_HOURS / BUMBLE_TIMEZONE / BUMBLE_LOCATION names still work.
+# emulator's GPS, ANDROID_MIN_GAP_MINUTES (9) between pass starts, ANDROID_PASS_MINUTES (9) per pass. The older BUMBLE_ACTIVE_HOURS / BUMBLE_TIMEZONE / BUMBLE_LOCATION names still work.
 # Outside the active hours it does nothing (and stops the emulator it started, to save battery).
 set -uo pipefail
 
@@ -33,10 +33,10 @@ export BUMBLE_ADB="$ADB" BUMBLE_SCREENSHOT_DIR="${BUMBLE_SCREENSHOT_DIR:-$LOG_DI
 export HINGE_ADB="$ADB" HINGE_SCREENSHOT_DIR="${HINGE_SCREENSHOT_DIR:-$LOG_DIR}"
 export TINDER_ADB="$ADB" TINDER_SCREENSHOT_DIR="${TINDER_SCREENSHOT_DIR:-$LOG_DIR}"
 
-# launchd wakes this every few minutes; a pass starts only once ANDROID_MIN_GAP_MINUTES have passed since the last
-# one started. (A plain 20-minute launchd interval drops every tick that lands while a pass is still running, which
-# left ~40 minutes between passes.)
-GAP_MINUTES="${ANDROID_MIN_GAP_MINUTES:-19}"
+# launchd wakes this every minute; a pass starts only once ANDROID_MIN_GAP_MINUTES have passed since the last
+# one started. (A plain 10-minute launchd interval would drop every tick that lands while a pass is still running.)
+# Each app stops by itself after ANDROID_PASS_MINUTES (default 9), so the next one's turn starts on time.
+GAP_MINUTES="${ANDROID_MIN_GAP_MINUTES:-9}"
 LAST_START="$LOG_DIR/.android-last-start"
 NOW=$(date +%s)
 if [ -f "$LAST_START" ] && [ $((NOW - $(cat "$LAST_START"))) -lt $((GAP_MINUTES * 60)) ]; then
@@ -61,7 +61,7 @@ in_window() {  # true when the current hour is inside ACTIVE_HOURS (e.g. 8-1, wr
   else [ "$h" -ge "$from" ] || [ "$h" -lt "$to" ]; fi
 }
 
-# One run at a time: a pass can take most of the 20 minutes, and two would fight over the same screen.
+# One run at a time: a pass can take most of the 10 minutes, and two would fight over the same screen.
 LOCK="$LOG_DIR/.android-run.pid"
 if [ -f "$LOCK" ] && kill -0 "$(cat "$LOCK")" 2>/dev/null; then
   echo "Another run is in progress (pid $(cat "$LOCK")): skipping."; exit 0

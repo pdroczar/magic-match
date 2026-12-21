@@ -345,3 +345,17 @@ public class TinderAppTests
         Assert.Empty(options.Validate());
     }
 }
+
+public class PassLimitTests
+{
+    [Theory]
+    [InlineData("12", 12)]
+    [InlineData("8.5", 8.5)]
+    [InlineData(null, PassLimit.DefaultMinutes)]
+    [InlineData("", PassLimit.DefaultMinutes)]
+    [InlineData("0", PassLimit.DefaultMinutes)]
+    [InlineData("600", PassLimit.DefaultMinutes)]
+    [InlineData("NaN", PassLimit.DefaultMinutes)]
+    public void Parse_uses_the_value_only_when_it_is_sensible(string? value, double minutes) =>
+        Assert.Equal(TimeSpan.FromMinutes(minutes), PassLimit.Parse(value));
+}
