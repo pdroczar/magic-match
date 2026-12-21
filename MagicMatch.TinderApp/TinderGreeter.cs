@@ -93,17 +93,16 @@ public sealed class TinderGreeter(
             return false;
         }
 
-        var box = Bounds.Parse(Attr(input, "bounds"));
-        await device.TapAsync(box.CenterX, box.CenterY, ct);
-        await _delay(TimeSpan.FromMilliseconds(800), ct);
-        await device.ShellAsync(Openers.InputTextCommand(message), ct);
-        await _delay(TimeSpan.FromMilliseconds(1200), ct);
-
-        var typed = Parse(await device.DumpAsync(ct));
-        if (Nodes(typed).FirstOrDefault(n => Id(n) == "textMessageInput") is not { } filled || Attr(filled, "text").Trim() != message)
+        if (!await TypeAsync(message, Bounds.Parse(Attr(input, "bounds")), ct))
+        {
+            await ClearDraftAsync(message.Length, ct);
             return Skip(name, "the text in the box is not the opener");
-        if (Nodes(typed).FirstOrDefault(n => Id(n) == "textMessageSendButton") is not { } send)
+        }
+        if (Nodes(Parse(await device.DumpAsync(ct))).FirstOrDefault(n => Id(n) == "textMessageSendButton") is not { } send)
+        {
+            await ClearDraftAsync(message.Length, ct);
             return Skip(name, "no send button");
+        }
 
         var button = Bounds.Parse(Attr(send, "bounds"));
         await device.TapAsync(button.CenterX, button.CenterY, ct);
@@ -116,6 +115,55 @@ public sealed class TinderGreeter(
         logger.LogInformation("[TINDER] Messaged {Name}: {Message}", LogMask.Name(name), LogMask.Text(message, name));
         return true;
     }
+
+    /// <summary>
+    /// Types the message and checks the box holds exactly that. In an empty chat the first letter makes the Send button
+    /// appear and the focus jump to her photo, and the next space would "click" it and open her profile. So the first
+    /// letter goes alone, then the box is tapped again and must have the focus before the rest is typed.
+    /// </summary>
+    private async Task<bool> TypeAsync(string message, Bounds box, CancellationToken ct)
+    {
+        await device.TapAsync(box.CenterX, box.CenterY, ct);
+        await _delay(TimeSpan.FromSeconds(1), ct);
+        if (await InputAsync(ct) is not { } empty || !IsFocused(empty) || Attr(empty, "text").Length > 0)
+            return false;
+
+        await device.ShellAsync(Openers.InputTextCommand(message[..1]), ct);
+        await _delay(TimeSpan.FromSeconds(1), ct);
+        if (await InputAsync(ct) is not { } started || Attr(started, "text") != message[..1])
+            return false;
+        if (!IsFocused(started))
+        {
+            var b = Bounds.Parse(Attr(started, "bounds"));
+            await device.TapAsync(b.CenterX, b.CenterY, ct); // right of the letter: the cursor goes after it
+            await _delay(TimeSpan.FromSeconds(1), ct);
+            if (await InputAsync(ct) is not { } again || !IsFocused(again))
+                return false;
+        }
+
+        if (message.Length > 1)
+            await device.ShellAsync(Openers.InputTextCommand(message[1..]), ct);
+        await _delay(TimeSpan.FromMilliseconds(1200), ct);
+        return await InputAsync(ct) is { } filled && Attr(filled, "text").Trim() == message;
+    }
+
+    /// <summary>Removes a half-typed opener, so it is not in the way next time. Only while the box has the focus.</summary>
+    private async Task ClearDraftAsync(int length, CancellationToken ct)
+    {
+        if (await InputAsync(ct) is not { } input || Attr(input, "text").Length == 0)
+            return;
+        var b = Bounds.Parse(Attr(input, "bounds"));
+        await device.TapAsync(b.CenterX, b.CenterY, ct);
+        await _delay(TimeSpan.FromSeconds(1), ct);
+        if (await InputAsync(ct) is not { } focused || !IsFocused(focused))
+            return;
+        await device.ShellAsync("input keyevent KEYCODE_MOVE_END " + string.Join(' ', Enumerable.Repeat("KEYCODE_DEL", length + 1)), ct);
+    }
+
+    private async Task<XElement?> InputAsync(CancellationToken ct) =>
+        Nodes(Parse(await device.DumpAsync(ct))).FirstOrDefault(n => Id(n) == "textMessageInput");
+
+    private static bool IsFocused(XElement n) => Attr(n, "focused") == "true";
 
     private static bool IsChatOf(XElement chat, string name) =>
         Nodes(chat).Any(n => Id(n) == "textViewName" && Attr(n, "text").Trim() == name);
