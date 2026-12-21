@@ -93,10 +93,10 @@ public sealed class TinderGreeter(
             return false;
         }
 
-        if (!await TypeAsync(message, Bounds.Parse(Attr(input, "bounds")), ct))
+        if (await TypeAsync(message, Bounds.Parse(Attr(input, "bounds")), ct) is { } problem)
         {
             await ClearDraftAsync(message.Length, ct);
-            return Skip(name, "the text in the box is not the opener");
+            return Skip(name, problem);
         }
         if (Nodes(Parse(await device.DumpAsync(ct))).FirstOrDefault(n => Id(n) == "textMessageSendButton") is not { } send)
         {
@@ -117,34 +117,48 @@ public sealed class TinderGreeter(
     }
 
     /// <summary>
-    /// Types the message and checks the box holds exactly that. In an empty chat the first letter makes the Send button
-    /// appear and the focus jump to her photo, and the next space would "click" it and open her profile. So the first
-    /// letter goes alone, then the box is tapped again and must have the focus before the rest is typed.
+    /// Types the message and checks the box holds exactly that. In an empty chat the focus jumps to her photo whenever
+    /// the box changes size (the first letter, each new line), and a space typed then would "click" the photo and open
+    /// her profile. So it types one word at a time, continues from what the box really holds, and never types without
+    /// the focus. Returns null when typed, else what went wrong.
     /// </summary>
-    private async Task<bool> TypeAsync(string message, Bounds box, CancellationToken ct)
+    private async Task<string?> TypeAsync(string message, Bounds box, CancellationToken ct)
     {
         await device.TapAsync(box.CenterX, box.CenterY, ct);
         await _delay(TimeSpan.FromSeconds(1), ct);
-        if (await InputAsync(ct) is not { } empty || !IsFocused(empty) || Attr(empty, "text").Length > 0)
-            return false;
+        if (await InputAsync(ct) is not { } input || !IsFocused(input) || Attr(input, "text").Length > 0)
+            return "the message box is not ready, or already has text";
 
-        await device.ShellAsync(Openers.InputTextCommand(message[..1]), ct);
-        await _delay(TimeSpan.FromSeconds(1), ct);
-        if (await InputAsync(ct) is not { } started || Attr(started, "text") != message[..1])
-            return false;
-        if (!IsFocused(started))
+        var typed = 0;
+        for (var step = 0; step < 2 * message.Split(' ').Length + 5; step++)
         {
-            var b = Bounds.Parse(Attr(started, "bounds"));
-            await device.TapAsync(b.CenterX, b.CenterY, ct); // right of the letter: the cursor goes after it
-            await _delay(TimeSpan.FromSeconds(1), ct);
-            if (await InputAsync(ct) is not { } again || !IsFocused(again))
-                return false;
-        }
+            // One letter first, then up to the next space: a word never holds a space after its first character.
+            var end = typed == 0 ? 1 : message.IndexOf(' ', typed + 1);
+            if (end < 0) end = message.Length;
+            await device.ShellAsync(Openers.InputTextCommand(message[typed..end]), ct);
+            await _delay(TimeSpan.FromMilliseconds(400), ct);
 
-        if (message.Length > 1)
-            await device.ShellAsync(Openers.InputTextCommand(message[1..]), ct);
-        await _delay(TimeSpan.FromMilliseconds(1200), ct);
-        return await InputAsync(ct) is { } filled && Attr(filled, "text").Trim() == message;
+            if (await InputAsync(ct) is not { } now || !message.StartsWith(Attr(now, "text"), StringComparison.Ordinal))
+                return $"the text in the box is not the opener (after {typed} of {message.Length} characters)";
+            typed = Attr(now, "text").Length;
+            if (typed == message.Length)
+                return null;
+            if (!IsFocused(now) && !await RefocusAsync(now, ct))
+                return "the box did not get the focus back";
+        }
+        return $"only {typed} of {message.Length} characters went into the box";
+    }
+
+    /// <summary>Taps the box and puts the cursor at the very end (a tap in a two-line box lands mid-text).</summary>
+    private async Task<bool> RefocusAsync(XElement input, CancellationToken ct)
+    {
+        var b = Bounds.Parse(Attr(input, "bounds"));
+        await device.TapAsync(b.CenterX, b.CenterY, ct);
+        await _delay(TimeSpan.FromMilliseconds(800), ct);
+        if (await InputAsync(ct) is not { } again || !IsFocused(again))
+            return false;
+        await device.ShellAsync("input keycombination KEYCODE_CTRL_LEFT KEYCODE_MOVE_END", ct);
+        return true;
     }
 
     /// <summary>Removes a half-typed opener, so it is not in the way next time. Only while the box has the focus.</summary>
@@ -152,12 +166,9 @@ public sealed class TinderGreeter(
     {
         if (await InputAsync(ct) is not { } input || Attr(input, "text").Length == 0)
             return;
-        var b = Bounds.Parse(Attr(input, "bounds"));
-        await device.TapAsync(b.CenterX, b.CenterY, ct);
-        await _delay(TimeSpan.FromSeconds(1), ct);
-        if (await InputAsync(ct) is not { } focused || !IsFocused(focused))
+        if (!await RefocusAsync(input, ct))
             return;
-        await device.ShellAsync("input keyevent KEYCODE_MOVE_END " + string.Join(' ', Enumerable.Repeat("KEYCODE_DEL", length + 1)), ct);
+        await device.ShellAsync("input keyevent " + string.Join(' ', Enumerable.Repeat("KEYCODE_DEL", length + 1)), ct);
     }
 
     private async Task<XElement?> InputAsync(CancellationToken ct) =>

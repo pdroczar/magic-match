@@ -276,11 +276,11 @@ public class TinderAppTests
         Assert.Equal([new TinderGreeter.NewMatch("Ana", new Bounds(295, 566, 541, 961))], matches);
     }
 
-    /// <summary>An empty chat that behaves like the app: the first letter moves the focus off the message box.</summary>
+    /// <summary>An empty chat that behaves like the app: the first letter and the second line move the focus off the box.</summary>
     [Theory]
     [InlineData(true)]
     [InlineData(false)] // the box never gets the focus back: nothing may be sent
-    public async Task Greets_a_new_match_though_the_first_letter_drops_the_focus(bool refocuses)
+    public async Task Greets_a_new_match_though_the_box_drops_the_focus(bool refocuses)
     {
         const string message = "Hey Ana! Beach or pool?";
         string text = "", sent = "";
@@ -314,8 +314,12 @@ public class TinderAppTests
                 if (!c.StartsWith("input text '")) return;
                 var typed = c["input text '".Length..^1].Replace("%s", " ");
                 if (!focused) { strays++; return; }
-                text += typed;
-                if (!everTyped) { everTyped = true; focused = false; }
+                foreach (var ch in typed)
+                {
+                    if (!focused) { strays += ch == ' ' ? 1 : 0; continue; } // a stray space opens her profile
+                    text += ch;
+                    if (text.Length is 1 or 14) { everTyped = true; focused = false; } // Send appears; a second line
+                }
             }
         };
         var openers = Openers.Parse(message.Replace("Ana", "{{NAME}}"));
