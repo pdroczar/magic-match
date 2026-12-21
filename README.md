@@ -7,6 +7,7 @@ Dating bots for your own accounts, one per app, sharing the same filters:
 | Tinder | `MagicMatch.Tinder` | `build.yml` | Web API with your token |
 | Bumble | `MagicMatch.Bumble` | local (launchd) | Drives the Android app on an emulator on your Mac |
 | Hinge | `MagicMatch.Hinge` | local (launchd) | Drives the Android app on the same emulator, taking turns with Bumble |
+| Tinder (app) | `MagicMatch.TinderApp` | local (launchd) | Drives the Tinder Android app on the same emulator: no token to renew |
 
 ## Tinder
 
@@ -97,9 +98,9 @@ It works the deck like a person: for the card on top it scrolls through the whol
 
 How a card is read (`CardReading`): the deck holds two card views and the UI dump does not say which is on top, so the card being read is the one that is scrolled. Each 600 px scroll is lined up with the previous frame by the block edges both frames share, so every block gets an absolute position and photos are counted once.
 
-**Messages.** Bumble ended "Opening Moves" in December 2026: either person can write first, and you get one message to start. Before swiping, each run opens **Chats** and, for each match in the "Your matches" row (nobody wrote yet), checks the chat that opened is theirs and empty, types a random opener (see [Openers](#openers-bumble--hinge)), checks the typed text, sends and checks it went. Anything unexpected skips that match; messaging never stops the swiping. Chats where she already wrote are left to you.
+**Messages.** Bumble ended "Opening Moves" in December 2026: either person can write first, and you get one message to start. Before swiping, each run opens **Chats** and, for each match in the "Your matches" row (nobody wrote yet), checks the chat that opened is theirs and empty, types a random opener (see [Openers](#openers-bumble--hinge--tinder)), checks the typed text, sends and checks it went. Anything unexpected skips that match; messaging never stops the swiping. Chats where she already wrote are left to you.
 
-The schedule is shared with Hinge: see [Android schedule](#android-schedule-bumble--hinge).
+The schedule is shared with Hinge: see [Android schedule](#android-schedule-bumble--hinge--tinder).
 
 | Variable (in `bumble.env`) | Default | Meaning |
 | --- | --- | --- |
@@ -126,7 +127,7 @@ For the person on the Discover card it scrolls through the whole card (name, age
 
 A vote counts only once another card (or an empty Discover) is on screen. Unknown screens stop the run with a screenshot. Distance and age limits also live in the app (Dating Preferences), so keep them in line with the filters. Hinge does not show an incomplete profile (it needs six photos and three written prompts), so likes get no matches until the profile is complete.
 
-**Messages.** Before liking, each run opens **Matches** and, for each row marked **Start chat**, checks the chat that opened is theirs and still says "Start the chat with …", types a random opener (see [Openers](#openers-bumble--hinge)), checks the typed text, sends and checks it shows as sent. Anything unexpected skips that match. Chats already going are left to you.
+**Messages.** Before liking, each run opens **Matches** and, for each row marked **Start chat**, checks the chat that opened is theirs and still says "Start the chat with …", types a random opener (see [Openers](#openers-bumble--hinge--tinder)), checks the typed text, sends and checks it shows as sent. Anything unexpected skips that match. Chats already going are left to you.
 
 | Variable (in `hinge.env`) | Default | Meaning |
 | --- | --- | --- |
@@ -141,11 +142,50 @@ A vote counts only once another card (or an empty Discover) is on screen. Unknow
 | `HINGE_OPENERS_FILE` | `ANDROID_OPENERS_FILE`, else `~/.config/magic-match/openers.txt` | Openers file |
 | `HINGE_MIN_AGE`, `HINGE_MAX_AGE`, `HINGE_MIN_NAME_LENGTH`, `HINGE_REQUIRE_BIO`, `HINGE_BIO_EXCLUDE_KEYWORDS` | the `BUMBLE_*`, then `TINDER_*` value | Filters |
 
-## Openers (Bumble + Hinge)
+## Tinder on the emulator
+
+The token-based bot above stops every few days when the web token expires. `MagicMatch.TinderApp` drives the
+**official Tinder Android app** on the same emulator instead, taking turns with Bumble and Hinge. You sign in once,
+yourself; the bot never touches credentials.
+
+For the card on top of the deck it reads the name, age, photo count and the lines under the name ("3 miles away"),
+opens the full profile and scrolls it to the end ("Report …") for the bio filter, then taps the profile's own
+**Like** or **Pass**. A vote counts only once another card is on top. Double Date pairs and Group Hangouts squads are
+passed without opening them.
+
+The deck mixes in cards that are not people: promos ("It's Peak Time: Boost now / No thanks", "Share your favorite
+places: Add to profile / Skip") and "Reply to …?" reminders. The card behind the top one is in the screen dump too,
+hidden under it, so the bot only ever taps the **top** card's buttons, and only the decline (**No thanks**,
+**Maybe later**, **Skip**) or the reminder's X, after the card has stopped moving. The reminder's X sits over the
+deck's **Rewind** button (which undoes the last vote), so it taps only the part of the X above Rewind. Tip bubbles are
+left to go away by themselves; one about a paid feature is never tapped. It never taps Boost, Super Like or First
+Impression. Unknown screens stop the run with a screenshot.
+
+**Messages.** Before swiping, each run opens **Chat** and, for each tile in **New Matches** (except "Likes"), checks
+the chat that opened is theirs, says "You matched with …" and has no messages, types a random opener (see
+[Openers](#openers-bumble--hinge--tinder)), checks the text, sends and checks it shows. Anything else is skipped.
+
+| Variable (in `tinder.env`, local only) | Default | Meaning |
+| --- | --- | --- |
+| `TINDER_SCHEDULE_ENABLED` | – | `true` adds Tinder to the emulator's turns |
+| `TINDER_DRY_RUN` | `false` | Read and evaluate one card without voting |
+| `TINDER_MAX_LIKES_PER_EXECUTION` | `0` | Like cap per run (0 = none) |
+| `TINDER_MAX_PROFILES_PER_EXECUTION` | `40` | Cards per run (~18 s each) |
+| `TINDER_DELAY_VOTES_MIN_MS` / `_MAX_MS` | `1500` / `4000` | Pause after each vote |
+| `TINDER_SEND_MESSAGES` | `true` | Send an opener to new matches at the start of each run |
+| `TINDER_MAX_MESSAGES_PER_EXECUTION` | `10` | Openers per run |
+| `TINDER_OPENERS_FILE` | `ANDROID_OPENERS_FILE`, else `~/.config/magic-match/openers.txt` | Openers file |
+| `TINDER_MIN_AGE`, `TINDER_MAX_AGE`, `TINDER_MAX_DISTANCE_KM`, `TINDER_MIN_PHOTOS`, `TINDER_MIN_NAME_LENGTH`, `TINDER_REQUIRE_BIO`, `TINDER_BIO_EXCLUDE_KEYWORDS` | the `BUMBLE_*` value | Filters (a hidden age is a pass) |
+
+These are read from the local file only; the GitHub Actions bot keeps its own `TINDER_*` variables. When the app bot
+is on, turn the Actions one off (`TINDER_SCHEDULE_ENABLED=false` in the repo's `production` variables, or disable the
+workflow), so the two do not swipe the same account at once.
+
+## Openers (Bumble + Hinge + Tinder)
 
 `~/.config/magic-match/openers.txt`: one opener per line, `{{NAME}}` is replaced by her name, one line is picked at random per match; blank lines and lines starting with `#` are ignored. The emulator types through `adb shell input text`, which only takes plain ASCII, so emoji and other symbols are dropped (and `—` becomes `-`): write the openers without them. With no file (or an empty one) the bots send nothing.
 
-## Android schedule (Bumble + Hinge)
+## Android schedule (Bumble + Hinge + Tinder)
 
 One launchd job checks every 5 minutes and starts a pass once `ANDROID_MIN_GAP_MINUTES` (default 19) have passed since the last one started, so about every 20 minutes. Each pass runs **one** app, taking turns, since both share the emulator. (A plain 20-minute launchd interval drops the ticks that land while a pass is still running.) It starts a windowless emulator when none is running, pins its GPS before every pass, and stops the emulator off-hours.
 
@@ -154,7 +194,7 @@ scripts/android-install.sh            # writes ~/.config/magic-match/{bumble,hin
 scripts/android-install.sh --uninstall
 ```
 
-Logs: `~/Library/Logs/magic-match/bumble.log`, `hinge.log` (each app's runs) and `android.log` (which app ran). The Mac must be awake (launchd skips runs while it sleeps).
+Logs: `~/Library/Logs/magic-match/bumble.log`, `hinge.log`, `tinder.log` (each app's runs) and `android.log` (which app ran). The Mac must be awake (launchd skips runs while it sleeps).
 
 | Emulator-wide variable (either file) | Default | Meaning |
 | --- | --- | --- |
@@ -214,7 +254,12 @@ MagicMatch.Hinge/
   HingeProfile               puts a card together from scrolled frames
   AndroidHingePage           the app via adb: open Discover, read card, like/skip, stop checks
   HingeBot                   the run: filter, caps, vote confirmation, dry run
+MagicMatch.TinderApp/
+  TinderScreen               parses the app's UI dump: top card of the stack, open profile, promos, reminders
+  AndroidTinderPage          the app via adb: open the deck, read card + profile, like/pass, stop checks
+  TinderAppBot               the run: filter, caps, vote confirmation, dry run
+  TinderGreeter              openers for New Matches
 scripts/android-run.sh       one scheduled pass: window, emulator, GPS, whose turn, build, run
 scripts/android-install.sh   launchd job + default config
-MagicMatch.Tests/            xUnit tests (fake Tinder API, fake Bumble and Hinge screens)
+MagicMatch.Tests/            xUnit tests (fake Tinder API, fake Bumble, Hinge and Tinder screens)
 ```
