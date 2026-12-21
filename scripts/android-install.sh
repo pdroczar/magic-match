@@ -1,7 +1,7 @@
 #!/bin/bash
-# Installs (or with --uninstall removes) the launchd job that checks every 5 minutes whether a pass of
-# scripts/android-run.sh is due (one every ANDROID_MIN_GAP_MINUTES, default 19, so about every 20 minutes):
-# Bumble and Hinge take turns on the one emulator. Also creates ~/.config/magic-match/bumble.env and hinge.env with
+# Installs (or with --uninstall removes) the launchd job that checks every minute whether a pass of
+# scripts/android-run.sh is due (one every ANDROID_MIN_GAP_MINUTES, default 9, so about every 10 minutes):
+# Bumble, Hinge and Tinder take turns on the one emulator. Also creates ~/.config/magic-match/bumble.env and hinge.env with
 # the default filters if they do not exist yet, and removes the older Bumble-only job.
 set -euo pipefail
 
@@ -11,7 +11,7 @@ PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 CONFIG_DIR="$HOME/.config/magic-match"
 LOG_DIR="$HOME/Library/Logs/magic-match"
-INTERVAL="${ANDROID_INTERVAL_SECONDS:-300}"
+INTERVAL="${ANDROID_INTERVAL_SECONDS:-60}"
 
 launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
 launchctl bootout "gui/$(id -u)/$OLD_LABEL" 2>/dev/null || true
@@ -74,4 +74,4 @@ cat >"$PLIST" <<EOF
 EOF
 
 launchctl bootstrap "gui/$(id -u)" "$PLIST"
-echo "Installed $LABEL: checks every $((INTERVAL / 60)) min, a pass about every 20 min, Bumble and Hinge taking turns. Logs: $LOG_DIR/{bumble,hinge,android}.log"
+echo "Installed $LABEL: checks every ${INTERVAL} s, a pass about every 10 min, Bumble, Hinge and Tinder taking turns. Logs: $LOG_DIR/{bumble,hinge,tinder,android}.log"

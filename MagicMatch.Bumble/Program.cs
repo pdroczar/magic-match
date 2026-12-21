@@ -21,7 +21,7 @@ if (configErrors.Count > 0)
     return 2;
 }
 
-using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(18));
+using var cts = new CancellationTokenSource(PassLimit.FromEnvironment());
 Console.CancelKeyPress += (_, e) =>
 {
     e.Cancel = true;
