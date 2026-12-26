@@ -15,6 +15,10 @@ public interface IHingePage
 
 public sealed class HingeStopException(string message) : DeviceStopException(message);
 
+/// <summary>Hinge takes no likes until enough waiting matches are answered. About the account, not the profile on the card.</summary>
+public sealed class HingeRepliesDueException()
+    : DeviceStopException("Hinge takes no likes now: too many matches are waiting for a reply (8 or more).");
+
 public sealed class HingeSummary
 {
     public int Seen { get; set; }
@@ -66,8 +70,20 @@ public sealed class HingeBot(
 
             logger.LogInformation("{Mark} {Action} ({Reason})", decision.Like ? "V" : "X", decision.Like ? "Like" : "Skip", decision.Reason);
 
-            var vote = await page.VoteAsync(decision.Like, ct)
-                ?? throw new HingeStopException(
+            HingeVote? vote;
+            try
+            {
+                vote = await page.VoteAsync(decision.Like, ct);
+            }
+            catch (HingeRepliesDueException ex)
+            {
+                // Every like would be refused, so the card is left for a later run instead of being skipped.
+                logger.LogWarning("[HINGE] {Reason} Answer or end chats under \"Your turn\" in Matches; likes resume by themselves after that.", ex.Message);
+                break;
+            }
+
+            if (vote is null)
+                throw new HingeStopException(
                     "The vote was not confirmed: the card is still on screen (a paywall, a limit, or the app changed). Stopping.");
 
             if (vote.PersonId != profile.Id)

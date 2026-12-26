@@ -25,6 +25,7 @@ public sealed class AndroidHingePage(
     private HingeScreen? _last;
     private int _retries;
     private int _restarts;
+    private string? _matchScreen;
 
     public int Matches { get; private set; }
 
@@ -146,11 +147,18 @@ public sealed class AndroidHingePage(
         }
 
         await _delay(TimeSpan.FromMilliseconds(1500), ct);
+        _matchScreen = null;
+        var screen = last;
 
         // The card is gone once Discover shows another person (or no card at all).
         for (var i = 0; i < SettleChecks; i++)
         {
-            var screen = await DumpAsync(ct);
+            screen = await DumpAsync(ct);
+            if (like && screen.RepliesDue)
+            {
+                await device.BackAsync(ct); // close the sheet; nothing on it is for the bot
+                throw new HingeRepliesDueException();
+            }
             if (await ClearAsync(screen, like, ct))
                 continue;
             if (screen.OnDeck && IsAnotherCard(screen, profile))
@@ -159,6 +167,10 @@ public sealed class AndroidHingePage(
                 return Voted(profile, like);
             await _delay(TimeSpan.FromSeconds(2), ct);
         }
+
+        // Not a match after all: a screen that only talks about matches (a limit, an upsell) and refused the like.
+        if (_matchScreen is { } said)
+            await StopAsync($"The like was not sent. Hinge said: {said}", screen, ct);
 
         return null; // the same card is still there: the tap did not vote
     }
@@ -171,6 +183,12 @@ public sealed class AndroidHingePage(
 
     private HingeVote Voted(HingeProfile profile, bool like)
     {
+        if (_matchScreen is not null)
+        {
+            Matches++;
+            logger.LogInformation("[HINGE] It's a match!");
+        }
+        _matchScreen = null;
         _current = null;
         _last = null;
         return new HingeVote(profile.Id, like);
@@ -215,13 +233,13 @@ public sealed class AndroidHingePage(
             return true;
         }
 
-        // A match after a like: count it and go back to Discover (no message is sent).
+        // It looks like a match after a like: go back to Discover (no message is sent). It counts once the card is gone,
+        // because limits and upsells talk about "matches" too.
         // (Full screen: Discover's own bottom bar has a "Matches" tab, and Rose upsells talk about "a match" too.)
         if (afterLike && screen.DiscoverTab is null && !screen.Texts.Any(t => t.Contains("Rose", StringComparison.OrdinalIgnoreCase)) &&
             screen.Texts.Any(t => t.Contains("match", StringComparison.OrdinalIgnoreCase)))
         {
-            Matches++;
-            logger.LogInformation("[HINGE] It's a match!");
+            _matchScreen = Summary(screen);
             await device.BackAsync(ct);
             await _delay(TimeSpan.FromMilliseconds(1500), ct);
             return true;

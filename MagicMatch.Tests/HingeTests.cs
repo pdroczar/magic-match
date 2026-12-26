@@ -158,6 +158,61 @@ public class HingeTests
         Assert.Equal(0, device.Backs);
     }
 
+    private static readonly string TooManyWaiting = Dump(
+        N("android.view.View", "[0,2337][1080,2400]", desc: "Close sheet"),
+        N("android.widget.TextView", "[89,1432][991,1619]", text: "Too many people are waiting for your reply"),
+        N("android.widget.TextView", "[89,1661][991,1904]", text: "8 or more people are waiting for your response. Reply or end the conversation with these matches, then you can send likes. Research shows this leads to more dates."),
+        N("android.widget.TextView", "[406,2030][674,2081]", text: "View matches"),
+        N("android.widget.TextView", "[448,2171][633,2216]", text: "Learn more"));
+
+    private static readonly string MatchScreen = Dump(
+        N("android.widget.TextView", "[89,600][991,700]", text: "It's a match!"));
+
+    /// <summary>A like on Ana that opens <paramref name="answer"/>; Back from it shows <paramref name="afterBack"/>.</summary>
+    private static FakeDevice LikeAnsweredWith(string answer, string afterBack) => new(d =>
+        d.Backs > 0 ? afterBack :
+        d.Taps.Contains(SendPriorityLike) ? answer :
+        d.Taps.Contains(HeartOnPrompt) ? Sheet("Ana") :
+        d.Drags == 0 ? Top("Ana", "First") : Scrolled("Ana", "Second"));
+
+    [Fact]
+    public async Task Too_many_waiting_replies_is_not_a_match_and_ends_the_run_without_a_vote()
+    {
+        var device = LikeAnsweredWith(TooManyWaiting, Sheet("Ana"));
+        var page = Page(device);
+
+        var summary = await new HingeBot(HingeOptions.FromLookup(k => k == "HINGE_MAX_AGE" ? "60" : null), page, NullLogger.Instance, (_, _) => Task.CompletedTask)
+            .RunAsync();
+
+        Assert.Equal((1, 0, 0), (summary.Seen, summary.Likes, summary.Skips));
+        Assert.Equal(0, page.Matches);
+        Assert.Equal([HeartOnPrompt, SendPriorityLike], device.Taps); // never "View matches", and the card is not skipped
+        Assert.Equal(1, device.Backs);
+    }
+
+    [Fact]
+    public async Task A_match_counts_once_the_card_is_gone()
+    {
+        var page = Page(LikeAnsweredWith(MatchScreen, Top("Bia", "Another person")));
+        var profile = await page.CurrentAsync(CancellationToken.None);
+
+        Assert.Equal(new HingeVote(profile!.Id, true), await page.VoteAsync(like: true, CancellationToken.None));
+        Assert.Equal(1, page.Matches);
+    }
+
+    [Fact]
+    public async Task A_screen_that_only_talks_about_matches_still_stops_the_run_and_says_what_it_was()
+    {
+        var paywall = Dump(N("android.widget.TextView", "[89,600][991,700]", text: "You're out of likes. Upgrade for more matches"));
+        var page = Page(LikeAnsweredWith(paywall, Scrolled("Ana", "Second")));
+        await page.CurrentAsync(CancellationToken.None);
+
+        var stop = await Assert.ThrowsAsync<HingeStopException>(() => page.VoteAsync(like: true, CancellationToken.None));
+
+        Assert.Contains("out of likes", stop.Message);
+        Assert.Equal(0, page.Matches);
+    }
+
     [Fact]
     public async Task Scrolls_back_when_no_heart_is_fully_on_screen_and_knows_video_prompt_hearts()
     {
