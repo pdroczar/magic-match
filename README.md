@@ -125,6 +125,8 @@ For the person on the Discover card it scrolls through the whole card (name, age
 - **like**: taps the heart on a photo or prompt and **Send like** with no comment. With HingeX the button reads "Send priority like". If Hinge offers "Send a Rose instead?", it taps **Send Like anyway**. It never sends a Rose;
 - **skip**: taps the card's own **Skip** button.
 
+**Waiting replies.** Hinge refuses every like while 8 or more matches wait for your reply ("Too many people are waiting for your reply"). The run then ends with a warning in the log and leaves the card as it is; each later run tries again, so likes resume once enough chats under **Your turn** are answered or ended.
+
 A vote counts only once another card (or an empty Discover) is on screen. Unknown screens stop the run with a screenshot. Distance and age limits also live in the app (Dating Preferences), so keep them in line with the filters. Hinge does not show an incomplete profile (it needs six photos and three written prompts), so likes get no matches until the profile is complete.
 
 **Messages.** Before liking, each run opens **Matches** and, for each row marked **Start chat**, checks the chat that opened is theirs and still says "Start the chat with …", types a random opener (see [Openers](#openers-bumble--hinge--tinder)), checks the typed text, sends and checks it shows as sent. Anything unexpected skips that match. Chats already going are left to you.
