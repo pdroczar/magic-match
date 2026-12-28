@@ -79,7 +79,9 @@ public sealed class TinderGreeter(
         }
         if (!IsChatOf(chat, name))
             return Skip(name, "the chat that opened is not theirs");
-        if (Nodes(chat).Any(n => Id(n) is "chatTextMessageContent" or "chatTextMessageEmojiContent"))
+        // "Ana liked your photo" sits in a message bubble, but it is Tinder's note about her like: nobody wrote yet.
+        if (Nodes(chat).Any(n => Id(n) is "chatTextMessageContent" or "chatTextMessageEmojiContent"
+                && !Attr(n, "text").StartsWith($"{name} liked your ", StringComparison.OrdinalIgnoreCase)))
             return Skip(name, "the chat already has messages");
         if (!Nodes(chat).Any(n => Attr(n, "text").StartsWith("You matched with", StringComparison.OrdinalIgnoreCase)))
             return Skip(name, "not a fresh match");
