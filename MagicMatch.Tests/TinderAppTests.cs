@@ -282,7 +282,8 @@ public class TinderAppTests
     [InlineData(false, "", false)] // the box never gets the focus back: nothing may be sent
     [InlineData(true, "Ana liked your photo", true)] // Tinder's own note, not a message
     [InlineData(true, "Hi there", false)] // she already wrote: the reply is not an opener
-    public async Task Greets_a_new_match_though_the_box_drops_the_focus(bool refocuses, string bubble, bool greeted)
+    [InlineData(true, "", true, "chat_text_message_content")] // an opener shown as an answer to her profile prompt
+    public async Task Greets_a_new_match_though_the_box_drops_the_focus(bool refocuses, string bubble, bool greeted, string sentId = "chatTextMessageContent")
     {
         const string message = "Hey Ana! Beach or pool?";
         string text = "", sent = "";
@@ -308,7 +309,7 @@ public class TinderAppTests
             return Dump(N("navigationView", "[0,85][158,243]", desc: "Exit chat"), N("textViewName", "[306,127][491,201]", text: "Ana"),
                 N("emptyChatTitle", "[95,828][985,903]", text: "You matched with Ana"),
                 bubble.Length > 0 ? N("chatTextMessageContent", "[147,2033][674,2148]", text: bubble) : "",
-                sent.Length > 0 ? N("chatTextMessageContent", "[300,1900][1000,2000]", text: sent) : "",
+                sent.Length > 0 ? N(sentId, "[300,1900][1000,2000]", text: sent) : "",
                 input, text.Length > 0 ? N("textMessageSendButton", "[898,2211][1059,2316]", text: "Send") : "");
         })
         {

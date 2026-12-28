@@ -80,7 +80,7 @@ public sealed class TinderGreeter(
         if (!IsChatOf(chat, name))
             return Skip(name, "the chat that opened is not theirs");
         // "Ana liked your photo" sits in a message bubble, but it is Tinder's note about her like: nobody wrote yet.
-        if (Nodes(chat).Any(n => Id(n) is "chatTextMessageContent" or "chatTextMessageEmojiContent"
+        if (Nodes(chat).Any(n => (IsText(n) || Id(n) == "chatTextMessageEmojiContent")
                 && !Attr(n, "text").StartsWith($"{name} liked your ", StringComparison.OrdinalIgnoreCase)))
             return Skip(name, "the chat already has messages");
         if (!Nodes(chat).Any(n => Attr(n, "text").StartsWith("You matched with", StringComparison.OrdinalIgnoreCase)))
@@ -111,7 +111,7 @@ public sealed class TinderGreeter(
         await _delay(TimeSpan.FromSeconds(3), ct);
 
         var after = Parse(await device.DumpAsync(ct));
-        if (!Nodes(after).Any(n => Id(n) == "chatTextMessageContent" && Attr(n, "text").Trim() == message))
+        if (!Nodes(after).Any(n => IsText(n) && Attr(n, "text").Trim() == message))
             return Skip(name, "could not confirm the message went");
 
         logger.LogInformation("[TINDER] Messaged {Name}: {Message}", LogMask.Name(name), LogMask.Text(message, name));
@@ -175,6 +175,9 @@ public sealed class TinderGreeter(
 
     private async Task<XElement?> InputAsync(CancellationToken ct) =>
         Nodes(Parse(await device.DumpAsync(ct))).FirstOrDefault(n => Id(n) == "textMessageInput");
+
+    /// <summary>A message bubble; an opener that answers her profile prompt gets the second id.</summary>
+    private static bool IsText(XElement n) => Id(n) is "chatTextMessageContent" or "chat_text_message_content";
 
     private static bool IsFocused(XElement n) => Attr(n, "focused") == "true";
 
