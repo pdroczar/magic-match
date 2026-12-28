@@ -278,9 +278,11 @@ public class TinderAppTests
 
     /// <summary>An empty chat that behaves like the app: the first letter and the second line move the focus off the box.</summary>
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)] // the box never gets the focus back: nothing may be sent
-    public async Task Greets_a_new_match_though_the_box_drops_the_focus(bool refocuses)
+    [InlineData(true, "", true)]
+    [InlineData(false, "", false)] // the box never gets the focus back: nothing may be sent
+    [InlineData(true, "Ana liked your photo", true)] // Tinder's own note, not a message
+    [InlineData(true, "Hi there", false)] // she already wrote: the reply is not an opener
+    public async Task Greets_a_new_match_though_the_box_drops_the_focus(bool refocuses, string bubble, bool greeted)
     {
         const string message = "Hey Ana! Beach or pool?";
         string text = "", sent = "";
@@ -305,6 +307,7 @@ public class TinderAppTests
                 .Replace("<node ", $"<node focused=\"{(focused ? "true" : "false")}\" ");
             return Dump(N("navigationView", "[0,85][158,243]", desc: "Exit chat"), N("textViewName", "[306,127][491,201]", text: "Ana"),
                 N("emptyChatTitle", "[95,828][985,903]", text: "You matched with Ana"),
+                bubble.Length > 0 ? N("chatTextMessageContent", "[147,2033][674,2148]", text: bubble) : "",
                 sent.Length > 0 ? N("chatTextMessageContent", "[300,1900][1000,2000]", text: sent) : "",
                 input, text.Length > 0 ? N("textMessageSendButton", "[898,2211][1059,2316]", text: "Send") : "");
         })
@@ -327,8 +330,8 @@ public class TinderAppTests
         var count = await new TinderGreeter(device, openers, NullLogger.Instance, (_, _) => Task.CompletedTask)
             .GreetAsync(10, new DelayRange(0, 0), dryRun: false, CancellationToken.None);
 
-        Assert.Equal(refocuses ? 1 : 0, count);
-        Assert.Equal(refocuses ? message : "", sent);
+        Assert.Equal(greeted ? 1 : 0, count);
+        Assert.Equal(greeted ? message : "", sent);
         Assert.Equal(0, strays);
     }
 
