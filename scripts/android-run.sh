@@ -92,14 +92,17 @@ echo "=== $(date '+%Y-%m-%d %H:%M:%S %Z') ===" >>"$APP_LOG"
 # Emulator: reuse a running one (e.g. the window you opened), otherwise start one without a window.
 if ! "$ADB" get-state >/dev/null 2>&1; then
   echo "Starting the emulator ($AVD, no window)..."
-  nohup "$EMULATOR" -avd "$AVD" -no-window -no-snapshot-save -no-boot-anim -no-audio >"$LOG_DIR/emulator.log" 2>&1 &
+  # In a process group of its own (set -m): when a pass ends, launchd kills whatever is left in the job's group.
+  set -m
+  nohup "$EMULATOR" -avd "$AVD" -no-window -no-snapshot-save -no-boot-anim -no-audio >"$LOG_DIR/emulator.log" 2>&1 </dev/null &
+  set +m
   touch "$STARTED_MARK"
   "$ADB" wait-for-device
   for _ in $(seq 1 90); do
     [ "$("$ADB" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ] && break
     sleep 2
   done
-  sleep 10
+  sleep 45  # right after a boot the system is still busy, and opening an app then ends in "isn't responding" boxes
 fi
 "$ADB" shell "svc power stayon true; input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard" >/dev/null 2>&1
 
